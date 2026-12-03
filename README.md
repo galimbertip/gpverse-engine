@@ -1,0 +1,50 @@
+# GPverse Engine
+
+Il motore grafico dei giochi **GPverse**. Non disegna "a mano": parte da una **ricetta** (cosa vuoi e com'è fatto), costruisce un **modello 3D con scheletro e animazioni**, e da lì ricava:
+
+- **sprite 2D**: fogli PNG fotografati da 1 a 16 angolazioni, con tutti i fotogrammi dell'animazione, negli stili *morbido*, *cartone*, *low-poly* o *pixel art*, più un JSON con i dati per il gioco;
+- **modelli 3D .glb** animati, per i giochi in 3D.
+
+Versione attuale: vedi `src/version.js` (schema **V.major.minor.patch**), storia in `CHANGELOG.md`.
+
+## Usarlo
+
+Apri **GPverse Atelier** → `https://galimbertip.github.io/gpverse-engine/atelier/`
+
+1. scegli cosa creare (Personaggio, Creatura, Veicolo, Albero, Roccia, Edificio, Oggetto, Terreno);
+2. regola i cursori, **oppure** descrivilo a parole (*"calciatore alto, pelle olivastra, capelli ricci neri, maglia a strisce bianconere numero 10"*), **oppure** prendi i colori da una foto;
+3. guarda il risultato in 3D con le animazioni;
+4. **Crea foglio sprite** → scarica PNG + JSON, oppure **Scarica .glb**.
+
+Le ricette sono JSON: si possono copiare, incollare, salvare nella libreria. Claude può scriverle in chat e tu le carichi nell'Atelier.
+
+### Esempio di ricetta
+```json
+{ "tipo": "umano", "sesso": "uomo", "altezza": 1.9, "corporatura": 0.15, "pelle": "#c08a62",
+  "capelli": "ricci", "coloreCapelli": "#141414", "barba": "corta",
+  "abito": "calcio", "colore1": "#f4f4f4", "colore2": "#141414", "motivo": "strisce", "numero": 10 }
+```
+
+## Dal codice di un gioco
+```js
+import * as THREE from 'three';
+import { forge } from 'https://galimbertip.github.io/gpverse-engine/src/forge/index.js';
+const F = forge(THREE);
+const bomber = F.build({ tipo: 'umano', capelli: 'ricci', numero: 9 }, 'cartone');
+scene.add(bomber.root);
+// ogni fotogramma:
+bomber.pose('corsa', (tempo / 0.66) % 1);
+```
+Serve un *import map* con `three` e `three/addons/` (vedi `atelier/index.html`).
+
+## Struttura
+| cartella | cosa c'è |
+|---|---|
+| `atelier/` | l'app GPverse Atelier |
+| `src/forge/` | i modelli parametrici (umano, creatura, veicolo, ambienti), animazioni, fotografo sprite, export .glb, descrizione a parole |
+| `src/` | cassetta degli attrezzi: colori e rampe, Pittore 2D, texture procedurali, strumenti per immagini Arena, particelle, post-processing, 3D leggero |
+| `showcase/` | vetrina degli strumenti (con una scena di Ombra & Corona) |
+| `lib/` | Three.js r187 (MIT) e i suoi addon |
+
+---
+GPverse — Paolo

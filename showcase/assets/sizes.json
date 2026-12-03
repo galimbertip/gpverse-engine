@@ -1,0 +1,86 @@
+{
+"unit_men_soldier": [
+140,
+320
+],
+"unit_shadow_knight": [
+368,
+320
+],
+"bld_men_house": [
+560,
+560
+],
+"obj_ruins": [
+560,
+492
+],
+"bld_men_farm": [
+560,
+478
+],
+"res_bush": [
+256,
+225
+],
+"unit_men_archer": [
+201,
+320
+],
+"res_tree_2": [
+245,
+256
+],
+"res_gold": [
+256,
+239
+],
+"bld_men_barracks": [
+560,
+405
+],
+"res_tree_1": [
+192,
+256
+],
+"unit_dwarves_soldier": [
+212,
+320
+],
+"creature_dragon": [
+382,
+340
+],
+"res_tree_3": [
+140,
+256
+],
+"bld_men_tc": [
+560,
+477
+],
+"unit_men_hero": [
+205,
+320
+],
+"unit_men_knight": [
+278,
+320
+],
+"unit_elves_archer": [
+263,
+320
+],
+"unit_men_villager": [
+206,
+320
+],
+"res_stone": [
+256,
+162
+],
+"creature_wolf": [
+381,
+340
+]
+}

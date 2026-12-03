@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPverse Engine — Vetrina</title>
+<script type="importmap">{ "imports": { "three": "../lib/three.module.js", "three/addons/": "../lib/addons/" } }</script>
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<style>
+  :root { --bg: #0e0d16; --panel: #17152a; --line: #2c2846; --txt: #ece8f4; --dim: #9a94b4; --acc: #f0b030; --acc2: #6a8cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #241c40 0%, var(--bg) 60%); color: var(--txt); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; min-height: 100vh; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: rgba(14,13,22,.8); backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  header img { width: 40px; height: 40px; }
+  header h1 { margin: 0; font-size: 19px; letter-spacing: .3px; }
+  header h1 small { display: block; font-size: 12px; color: var(--dim); font-weight: 400; }
+  .badge { margin-left: auto; padding: 5px 10px; border: 1px solid var(--acc); color: var(--acc); border-radius: 999px; font-size: 12px; cursor: pointer; background: none; font-weight: 600; }
+  nav { display: flex; gap: 6px; padding: 12px 22px; flex-wrap: wrap; }
+  nav button { background: var(--panel); color: var(--dim); border: 1px solid var(--line); border-radius: 9px; padding: 8px 14px; font: inherit; cursor: pointer; }
+  nav button.on { color: var(--txt); border-color: var(--acc2); background: #1e1c3a; }
+  main { padding: 4px 22px 40px; }
+  section { display: none; } section.on { display: block; }
+  .intro { color: var(--dim); max-width: 900px; margin: 4px 0 14px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  figure canvas { display: block; width: 100%; height: auto; image-rendering: auto; }
+  figure canvas.px { image-rendering: pixelated; }
+  figcaption { padding: 8px 12px; font-size: 13px; color: var(--dim); } figcaption b { color: var(--txt); font-weight: 600; }
+  .stage { position: relative; background: #000; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); }
+  .stage canvas { display: block; width: 100%; height: min(70vh, 640px); }
+  .ctrl { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 10px 0; color: var(--dim); font-size: 14px; }
+  .ctrl input[type=range] { width: 220px; accent-color: var(--acc); }
+  .ctrl label { display: flex; gap: 8px; align-items: center; }
+  .ctrl button { background: var(--panel); color: var(--txt); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  .hud { position: absolute; left: 12px; top: 10px; padding: 6px 10px; background: rgba(10,8,20,.6); border-radius: 8px; font-size: 13px; color: #e8e4f8; pointer-events: none; }
+  dialog { background: var(--panel); color: var(--txt); border: 1px solid var(--line); border-radius: 14px; max-width: 640px; padding: 20px 24px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog h3 { margin: 0 0 4px; } dialog ul { padding-left: 18px; color: var(--dim); } dialog li { margin: 3px 0; }
+  footer { color: var(--dim); font-size: 12px; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="../assets/icon.svg" alt="">
+  <h1>GPverse Engine <small>motore grafico dei giochi GPverse · vetrina</small></h1>
+  <button class="badge" id="ver">V.?</button>
+</header>
+<nav id="tabs">
+  <button data-t="t3d" class="on">3D · Ombra &amp; Corona</button>
+  <button data-t="tpaint">Pittore 2D</button>
+  <button data-t="tarena">Grafiche Arena</button>
+  <button data-t="tfx">Luci e particelle</button>
+  <button data-t="ttex">Texture</button>
+</nav>
+<main>
+  <section id="t3d" class="on">
+    <p class="intro">Le tue grafiche Arena di Ombra &amp; Corona dentro il 3D leggero del motore: terreno a strati illuminato dal sole, ciclo giorno/notte con cielo e stelle, alberi al vento, ombre sotto ogni unità che seguono il sole, lago animato, fuochi e magia, bloom. Trascina per spostare la vista, rotella per lo zoom.</p>
+    <div class="ctrl">
+      <label>Ora <input type="range" id="hour" min="0" max="24" step="0.05" value="10"> <span id="hourLbl">10:00</span></label>
+      <label><input type="checkbox" id="cycle"> ciclo automatico</label>
+      <label><input type="checkbox" id="fxOn" checked> post-processing</label>
+      <label><input type="checkbox" id="shOn" checked> ombre</label>
+      <button id="boom">💥 Fulmine dell'eroe</button>
+    </div>
+    <div class="stage"><canvas id="c3d"></canvas><div class="hud" id="hud3d"></div></div>
+  </section>
+
+  <section id="tpaint">
+    <p class="intro">Stessi oggetti descritti con le stesse forme. A sinistra come disegno "a mano" (colore piatto + bordo nero), poi il Pittore del motore in tre stili: <b>morbido</b>, <b>cel</b> e <b>pixel art</b> (palette da avventura punta e clicca con dithering e contorno a 1 pixel).</p>
+    <div class="ctrl"><label>Direzione della luce <input type="range" id="lightA" min="0" max="360" value="235"></label></div>
+    <div class="grid" id="paintGrid"></div>
+  </section>
+
+  <section id="tarena">
+    <p class="intro">Le grafiche Arena restano tue: il motore le ricolora per fazione mantenendo luci e ombre, le illumina come la scena (alba, giorno, notte), aggiunge contorno di selezione e ombra proiettata, e le anima senza fotogrammi extra.</p>
+    <div class="grid" id="arenaGrid"></div>
+    <div class="stage" style="margin-top:14px"><canvas id="cMotion" style="height:300px"></canvas><div class="hud">Animazioni senza fotogrammi: respiro · camminata · corsa · attacco · colpito · fluttuare · vento</div></div>
+  </section>
+
+  <section id="tfx">
+    <p class="intro">Una scena 2D notturna: buio con luci che lo "bucano", fuochi con fumo e braci, foschia, raggi di luna, bloom e vignetta. Clicca sulla scena per un'esplosione.</p>
+    <div class="ctrl">
+      <label>Effetto pioggia <input type="checkbox" id="rain"></label>
+      <label><input type="checkbox" id="crtOn"> CRT anni '90</label>
+    </div>
+    <div class="stage"><canvas id="cfx"></canvas></div>
+  </section>
+
+  <section id="ttex">
+    <p class="intro">Texture generate dal codice, senza cuciture (si ripetono all'infinito) e ripetibili col seme. Sotto: un terreno a strati con confini naturali e decorazioni sparse.</p>
+    <div class="grid" id="texGrid"></div>
+    <figure style="margin-top:14px"><canvas id="cSplat"></canvas><figcaption><b>Terreno a strati</b> · erba, terra, ciottolato, sabbia e acqua fusi con bordi irregolari + fili d'erba, fiori e sassi</figcaption></figure>
+  </section>
+</main>
+<dialog id="hist"><h3>Storia delle versioni</h3><div id="histBody"></div><p><button onclick="hist.close()">Chiudi</button></p></dialog>
+<footer>GPverse Engine · GPverse — Paolo · Three.js © Three.js Authors (MIT)</footer>
+<script type="module" src="showcase.js"></script>
+</body>
+</html>

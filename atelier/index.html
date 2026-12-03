@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPverse Atelier</title>
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<script type="importmap">{ "imports": { "three": "../lib/three.module.js", "three/addons/": "../lib/addons/" } }</script>
+<style>
+  :root { --bg: #0e0d16; --panel: #16142a; --panel2: #1d1a36; --line: #2c2846; --txt: #ece8f4; --dim: #9a94b4; --acc: #f0b030; --acc2: #6a8cff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--txt); font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  header img { width: 34px; height: 34px; }
+  header h1 { margin: 0; font-size: 17px; } header h1 small { display: block; color: var(--dim); font-size: 11.5px; font-weight: 400; }
+  .badge { margin-left: auto; padding: 4px 10px; border: 1px solid var(--acc); color: var(--acc); border-radius: 999px; font-size: 12px; cursor: pointer; background: none; font-weight: 600; }
+  .app { display: grid; grid-template-columns: 330px 1fr 320px; min-height: 0; }
+  aside { background: var(--panel); overflow-y: auto; padding: 12px; border-right: 1px solid var(--line); }
+  aside.right { border-right: 0; border-left: 1px solid var(--line); }
+  h3 { margin: 14px 0 8px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  h3:first-child { margin-top: 0; }
+  .types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .types button { padding: 7px 2px; font-size: 12px; }
+  button { background: var(--panel2); color: var(--txt); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #4a4470; } button.on { border-color: var(--acc2); background: #232050; }
+  button.main { background: var(--acc); color: #1a1208; border-color: var(--acc); font-weight: 700; }
+  textarea, input[type=text], select { width: 100%; background: #0f0e1c; color: var(--txt); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; font: inherit; }
+  textarea { resize: vertical; min-height: 64px; }
+  .row { display: flex; gap: 6px; align-items: center; margin: 6px 0; } .row > * { flex: 1; }
+  details { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: #13112a; }
+  summary { padding: 8px 10px; cursor: pointer; font-weight: 600; font-size: 13px; }
+  .params { padding: 2px 10px 10px; }
+  .p { display: grid; grid-template-columns: 96px 1fr 44px; gap: 6px; align-items: center; margin: 5px 0; font-size: 12.5px; }
+  .p label { color: var(--dim); } .p output { color: var(--txt); font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; }
+  .p input[type=range] { width: 100%; accent-color: var(--acc); }
+  .p input[type=color] { width: 100%; height: 26px; border: 1px solid var(--line); border-radius: 6px; background: none; padding: 0; }
+  .sw { display: flex; gap: 3px; grid-column: 2 / 4; flex-wrap: wrap; }
+  .sw i { width: 16px; height: 16px; border-radius: 4px; cursor: pointer; border: 1px solid #0005; }
+  main { position: relative; min-width: 0; background: radial-gradient(900px 500px at 50% 30%, #2a2648, #0e0d16 70%); }
+  #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #view.px { image-rendering: pixelated; }
+  .bar { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; background: rgba(14,13,22,.75); backdrop-filter: blur(6px); border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+  .bar select { width: auto; }
+  .hint { position: absolute; left: 14px; top: 12px; color: var(--dim); font-size: 12px; }
+  #photo { max-width: 100%; border-radius: 8px; cursor: crosshair; display: none; margin-top: 6px; }
+  .pal { display: flex; gap: 4px; flex-wrap: wrap; margin: 6px 0; } .pal i { width: 26px; height: 26px; border-radius: 6px; cursor: pointer; border: 2px solid #0006; }
+  .pal i.sel { border-color: #fff; }
+  #sheetBox { background: repeating-conic-gradient(#2a2840 0 25%, #1e1c30 0 50%) 0 0/16px 16px; border-radius: 8px; padding: 6px; margin-top: 8px; max-height: 260px; overflow: auto; display: none; }
+  #sheetBox canvas { max-width: 100%; image-rendering: pixelated; display: block; }
+  #anim2d { width: 120px; height: 120px; image-rendering: pixelated; background: repeating-conic-gradient(#2a2840 0 25%, #1e1c30 0 50%) 0 0/16px 16px; border-radius: 8px; display: none; }
+  .lib { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lib div { background: #0f0e1c; border: 1px solid var(--line); border-radius: 8px; padding: 4px; text-align: center; font-size: 11px; color: var(--dim); cursor: pointer; position: relative; }
+  .lib img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; }
+  .lib b { position: absolute; right: 3px; top: 1px; color: #f66; font-weight: 400; }
+  .note { color: var(--dim); font-size: 12px; margin: 4px 0; }
+  dialog { background: var(--panel); color: var(--txt); border: 1px solid var(--line); border-radius: 14px; max-width: 640px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); } dialog ul { color: var(--dim); padding-left: 18px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #232050; border: 1px solid var(--acc2); padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  .toast.on { opacity: 1; }
+  @media (max-width: 1100px) { .app { grid-template-columns: 1fr; } main { height: 60vh; } aside { border: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <img src="../assets/icon.svg" alt="">
+  <h1>GPverse Atelier <small>il laboratorio delle grafiche GPverse · ricetta → modello 3D → sprite 2D e .glb</small></h1>
+  <button class="badge" id="ver">V.?</button>
+</header>
+<div class="app">
+  <aside>
+    <h3>Cosa creo</h3>
+    <div class="types" id="types"></div>
+    <h3>Descrivi a parole</h3>
+    <textarea id="desc" placeholder="es. calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10"></textarea>
+    <div class="row"><button class="main" id="descGo">Crea dalla descrizione</button></div>
+    <details id="photoBox"><summary>📷 Colori da una foto</summary><div class="params">
+      <p class="note">Carica una foto di riferimento: il motore ne ricava la palette. Clicca un colore (o un punto della foto) e scegli dove usarlo.</p>
+      <input type="file" id="photoIn" accept="image/*">
+      <img id="photo" alt="">
+      <div class="pal" id="pal"></div>
+      <div class="row"><select id="palTarget"></select><button id="palApply">Usa</button></div>
+      <div class="row"><button id="palAuto">Applica automaticamente</button></div>
+    </div></details>
+    <div class="row"><button id="rand">🎲 Casuale</button><button id="reset">↺ Base</button></div>
+    <div id="params"></div>
+  </aside>
+  <main>
+    <canvas id="view"></canvas>
+    <div class="hint">Trascina per ruotare · rotella per lo zoom · tasto destro per spostare</div>
+    <div class="bar">
+      <label>Stile <select id="style"><option value="cartone">Cartone</option><option value="morbido">Morbido</option><option value="lowpoly">Low-poly</option><option value="pixel">Pixel art</option></select></label>
+      <label>Animazione <select id="anim"></select></label>
+      <button id="play">⏸</button>
+      <label><input type="checkbox" id="turn"> gira</label>
+      <span class="note" id="stats" style="margin-left:auto"></span>
+    </div>
+  </main>
+  <aside class="right">
+    <h3>Sprite 2D</h3>
+    <div class="p"><label>Angoli</label><select id="sAngles"><option>1</option><option>2</option><option selected>4</option><option>8</option><option>16</option></select><span></span></div>
+    <div class="p"><label>Animazione</label><select id="sAnim"></select><span></span></div>
+    <div class="p"><label>Fotogrammi</label><input type="range" id="sFrames" min="1" max="16" value="8"><output id="oFrames">8</output></div>
+    <div class="p"><label>Cella (px)</label><input type="range" id="sCell" min="32" max="512" step="16" value="128"><output id="oCell">128</output></div>
+    <div class="p"><label>Visuale (°)</label><input type="range" id="sElev" min="0" max="90" value="20"><output id="oElev">20</output></div>
+    <div class="p"><label>Pixel (px)</label><input type="range" id="sPx" min="16" max="128" step="4" value="48"><output id="oPx">48</output></div>
+    <div class="p"><label>Palette pixel</label><select id="sPal"><option value="avventura">Avventura 32</option><option value="pico8">PICO-8</option><option value="ega">EGA</option><option value="libera">Libera</option></select><span></span></div>
+    <div class="p"><label>Ombra</label><select id="sShadow"><option value="1">sì</option><option value="0">no</option></select><span></span></div>
+    <p class="note">Visuale: 0° di lato (platform), 20-35° tre quarti (RPG, RTS), 90° dall'alto (Micro Rush).</p>
+    <div class="row"><button class="main" id="bake">Crea foglio sprite</button></div>
+    <div class="row" style="align-items:flex-start"><canvas id="anim2d" width="120" height="120"></canvas><div><button id="dlPng" disabled>⬇ PNG</button><br><br><button id="dlJson" disabled>⬇ JSON</button></div></div>
+    <div id="sheetBox"></div>
+    <h3>Modello 3D</h3>
+    <div class="row"><button id="dlGlb">⬇ Scarica .glb (con animazioni)</button></div>
+    <p class="note">Si apre in Three.js, Godot, Blender, Unity. Le animazioni sono incluse per nome.</p>
+    <h3>Ricetta</h3>
+    <textarea id="recipe" rows="6" spellcheck="false" style="font: 12px ui-monospace, monospace"></textarea>
+    <div class="row"><button id="rLoad">Carica ricetta</button><button id="rCopy">Copia</button></div>
+    <h3>Libreria</h3>
+    <div class="row"><input type="text" id="libName" placeholder="nome (es. Bomber 10)"><button id="libSave" style="flex:0 0 auto">Salva</button></div>
+    <div class="lib" id="lib"></div>
+  </aside>
+</div>
+<dialog id="hist"><h3>Storia delle versioni</h3><div id="histBody"></div><p><button onclick="hist.close()">Chiudi</button></p></dialog>
+<div class="toast" id="toast"></div>
+<script type="module" src="atelier.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- GPverse Engine: gemma sfaccettata illuminata (luce calda, ombra fredda) con pennello di luce -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2150"/><stop offset="1" stop-color="#0e0b1e"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect width="128" height="128" rx="28" fill="url(#glow)"/>
+  <g stroke="#120c26" stroke-width="2.5" stroke-linejoin="round">
+    <polygon points="64,16 100,40 64,52" fill="#ffd36e"/>
+    <polygon points="64,16 28,40 64,52" fill="#fff0bf"/>
+    <polygon points="28,40 64,52 46,96" fill="#f0a63a"/>
+    <polygon points="100,40 64,52 82,96" fill="#7a5bd8"/>
+    <polygon points="64,52 46,96 64,112 82,96" fill="#b06a3a"/>
+    <polygon points="82,96 64,112 64,52" fill="#4a3a9a"/>
+  </g>
+  <circle cx="50" cy="32" r="5" fill="#fff"/>
+  <text x="64" y="124" text-anchor="middle" font-family="system-ui,Segoe UI,Arial" font-size="13" font-weight="800" fill="#f0b030" letter-spacing="1">GPverse</text>
+</svg>

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPverse Engine</title><link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<style>
+ body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(900px 500px at 30% 0%,#2a2150,#0e0d16 65%);color:#ece8f4;font:15px/1.5 system-ui,sans-serif}
+ main{max-width:720px;padding:32px}
+ img{width:84px} h1{margin:10px 0 2px} p{color:#a8a2c4}
+ .c{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+ a{display:block;padding:18px;border:1px solid #2c2846;border-radius:14px;background:#17152a;color:inherit;text-decoration:none}
+ a:hover{border-color:#f0b030} a b{display:block;font-size:17px;color:#f0b030;margin-bottom:4px} a span{color:#a8a2c4;font-size:13.5px}
+ .v{color:#f0b030;font-weight:700}
+</style></head><body><main>
+<img src="assets/icon.svg" alt="">
+<h1>GPverse Engine <span class="v" id="v"></span></h1>
+<p>Il motore grafico dei giochi GPverse: descrivi cosa ti serve, il motore costruisce il modello 3D e ne ricava sprite 2D e file .glb animati.</p>
+<div class="c">
+ <a href="atelier/"><b>GPverse Atelier →</b><span>Crea personaggi, creature, veicoli, edifici, alberi, oggetti e terreni. Esporta fogli sprite PNG e modelli .glb.</span></a>
+ <a href="showcase/"><b>Vetrina strumenti →</b><span>Gli strumenti interni: Pittore 2D, texture, grafiche Arena, luci e particelle, 3D di Ombra &amp; Corona.</span></a>
+</div>
+</main><script type="module">import { VERSION } from './src/version.js'; document.getElementById('v').textContent = VERSION;</script></body></html>
