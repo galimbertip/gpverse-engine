@@ -32,7 +32,7 @@ export function material(style, o = {}) {
 // converte i materiali di un modello in un altro stile (stessa forma, resa diversa)
 export function restyle(root, style) {
   root.traverse(obj => {
-    if (!obj.isMesh || obj.userData.gpOutline) return;
+    if (!obj.isMesh || obj.userData.gpOutline || obj.userData.keepMaterial) return;
     const old = obj.material;
     const o = old.userData.gp || { color: '#' + old.color.getHexString(), map: old.map };
     obj.material = material(style, o);

@@ -2,22 +2,23 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { forge, MODELS } from '../src/forge/index.js';
-import { VERSION, HISTORY } from '../src/version.js';
+import { VERSION, HISTORY, STATO } from '../src/version.js';
 import { PALETTES } from '../src/color.js';
+import { setupAcquire } from './acquire-ui.js';
 
 const F = forge(THREE);
 const $ = (s) => document.querySelector(s);
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); };
 
 // ---- versione -----------------------------------------------------------------------
-$('#ver').textContent = VERSION;
+$('#ver').textContent = VERSION + (STATO === 'sviluppo' ? ' · in sviluppo' : '');
 $('#ver').onclick = () => { $('#histBody').innerHTML = HISTORY.map(h => `<p><b>${h.version}</b> — ${h.title} · ${new Date(h.date).toLocaleDateString('it-IT')}</p><ul>${h.notes.map(n => `<li>${n}</li>`).join('')}</ul>`).join(''); $('#hist').showModal(); };
 
 // ---- stato --------------------------------------------------------------------------------
 const SAVE = 'gpverse-atelier';
 const store = (() => { try { return JSON.parse(localStorage.getItem(SAVE)) || {}; } catch { return {}; } })();
-const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(store)); } catch { } };
-let recipe = store.last || F.defaults('umano');
+const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(store)); return true; } catch { return false; } };
+let recipe = store.last ? F.migrate(store.last) : F.defaults('umano');
 let style = store.style || 'cartone';
 let model = null, anim = 'fermo', playing = true, t0 = performance.now();
 
@@ -61,9 +62,18 @@ function frameModel(first) {
 
 // ---- costruzione ----------------------------------------------------------------------------
 let lastTipo = null, timer = 0;
+const readyImgs = new Set();
+// nella casella di testo l'immagine (lunga) è abbreviata; resta intera nella ricetta in memoria
+const recipeText = (r) => JSON.stringify(r.immagine ? { ...r, immagine: `[immagine ${Math.round(r.immagine.length * 0.75 / 1024)} KB]` } : r, null, 1);
 function rebuild(now = false) {
   clearTimeout(timer);
-  const go = () => {
+  if (recipe.immagine && !readyImgs.has(recipe.immagine)) {
+    // l'immagine viaggia dentro la ricetta: va decodificata prima di costruire
+    const url = recipe.immagine;
+    F.preloadImage(url).then(() => { readyImgs.add(url); rebuild(true); }).catch(e => toast(e.message));
+    return;
+  }
+  function go() {
     const viewStyle = style === 'pixel' ? 'pixel' : style;
     const m = F.build(recipe, viewStyle);
     m.root.traverse(o => { if (o.isMesh && !o.userData.gpOutline) { o.castShadow = true; } });
@@ -72,11 +82,11 @@ function rebuild(now = false) {
     const first = lastTipo !== recipe.tipo; lastTipo = recipe.tipo;
     frameModel(first);
     fillAnims();
-    $('#recipe').value = JSON.stringify(recipe, null, 1);
+    $('#recipe').value = recipeText(recipe);
     store.last = recipe; save();
     let tris = 0; model.root.traverse(o => { if (o.isMesh && !o.userData.gpOutline) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
-    $('#stats').textContent = `${MODELS[recipe.tipo].nome} · ${Math.round(tris).toLocaleString('it-IT')} triangoli`;
-  };
+    $('#stats').textContent = `${MODELS[recipe.tipo].nome} · ${Math.round(tris).toLocaleString('it-IT')} triangoli` + (recipe.sorgente ? ` · da ${recipe.sorgente.modo}` : '');
+  }
   if (now) go(); else timer = setTimeout(go, 90);
 }
 function dispose(root) { root.traverse(o => { if (o.isMesh) { if (!o.userData.gpOutline) o.geometry.dispose(); const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) { m.map?.dispose(); m.dispose(); } } }); }
@@ -94,6 +104,7 @@ function fillAnims() {
 // ---- tipi -------------------------------------------------------------------------------
 const types = $('#types');
 for (const [k, v] of Object.entries(MODELS)) {
+  if (v.acquisita) continue;
   const b = document.createElement('button'); b.textContent = v.nome; b.dataset.k = k;
   b.onclick = () => { recipe = store['last_' + k] || F.defaults(k); paint(); rebuild(true); };
   types.append(b);
@@ -111,6 +122,7 @@ function paint() {
     d.innerHTML = `<summary>${g}</summary><div class="params"></div>`;
     const P = d.lastChild;
     for (const [k, v] of list) {
+      if (v.nascosto) continue;
       const row = document.createElement('div'); row.className = 'p';
       const val = recipe[k] ?? v.def;
       const lab = k.replace(/([A-Z])/g, ' $1').toLowerCase();
@@ -147,8 +159,8 @@ function paint() {
 }
 const fmt = (x, v) => v.unita === 'm' ? x.toFixed(2) + ' m' : v.unita ? `${x} ${v.unita}` : v.passo < 1 ? (+x).toFixed(2) : x;
 
-$('#rand').onclick = () => { recipe = F.randomRecipe(recipe.tipo); paint(); rebuild(true); };
-$('#reset').onclick = () => { recipe = F.defaults(recipe.tipo); paint(); rebuild(true); };
+$('#rand').onclick = () => { if (MODELS[recipe.tipo].acquisita) return toast('Un\'immagine acquisita non ha varianti casuali'); recipe = F.randomRecipe(recipe.tipo); paint(); rebuild(true); };
+$('#reset').onclick = () => { if (MODELS[recipe.tipo].acquisita) return; recipe = F.defaults(recipe.tipo); paint(); rebuild(true); };
 $('#descGo').onclick = () => {
   const txt = $('#desc').value.trim(); if (!txt) return;
   const r = F.fromText(txt, {});
@@ -256,20 +268,31 @@ $('#dlGlb').onclick = async () => {
 
 // ---- ricetta e libreria ------------------------------------------------------------------------
 $('#rLoad').onclick = () => {
-  try { const r = JSON.parse($('#recipe').value); if (!MODELS[r.tipo]) throw new Error('tipo mancante o sconosciuto'); recipe = { ...F.defaults(r.tipo), ...r }; paint(); rebuild(true); toast('Ricetta caricata'); }
+  try {
+    const r = JSON.parse($('#recipe').value);
+    if (typeof r.immagine === 'string' && r.immagine.startsWith('[immagine')) r.immagine = recipe.immagine;
+    if (!MODELS[r.tipo]) throw new Error('tipo mancante o sconosciuto');
+    const v = F.validate({ ...F.defaults(r.tipo), ...r }, MODELS[r.tipo].schema);
+    if (!v.ok) throw new Error(v.errori.join('; '));
+    recipe = v.ricetta; paint(); rebuild(true);
+    toast(v.avvisi.length ? 'Caricata con correzioni: ' + v.avvisi.join('; ') : 'Ricetta caricata');
+  }
   catch (e) { toast('Ricetta non valida: ' + e.message); }
 };
-$('#rCopy').onclick = () => { navigator.clipboard?.writeText(JSON.stringify(recipe)); toast('Ricetta copiata'); };
+$('#rCopy').onclick = () => { navigator.clipboard?.writeText(JSON.stringify(recipe)); toast('Ricetta copiata (immagine compresa)'); };
 function thumb() { renderer.render(scene, camera); const c = document.createElement('canvas'); c.width = c.height = 96; const s = Math.min(canvas.width, canvas.height); c.getContext('2d').drawImage(canvas, (canvas.width - s) / 2, (canvas.height - s) / 2, s, s, 0, 0, 96, 96); return c.toDataURL('image/webp', 0.8); }
 function paintLib() {
   const box = $('#lib'); box.innerHTML = '';
   (store.lib || []).forEach((it, i) => {
     const d = document.createElement('div'); d.innerHTML = `<img src="${it.img}" alt=""><span>${it.nome}</span><b title="Elimina">×</b>`;
-    d.onclick = (e) => { if (e.target.tagName === 'B') { store.lib.splice(i, 1); save(); paintLib(); return; } recipe = it.ricetta; paint(); rebuild(true); };
+    d.onclick = (e) => { if (e.target.tagName === 'B') { store.lib.splice(i, 1); save(); paintLib(); return; } recipe = F.migrate(it.ricetta); paint(); rebuild(true); };
     box.append(d);
   });
 }
-$('#libSave').onclick = () => { (store.lib ??= []).unshift({ nome: $('#libName').value || MODELS[recipe.tipo].nome, ricetta: recipe, img: thumb() }); store.lib = store.lib.slice(0, 60); save(); paintLib(); $('#libName').value = ''; toast('Salvato nella libreria'); };
+$('#libSave').onclick = () => { (store.lib ??= []).unshift({ nome: $('#libName').value || MODELS[recipe.tipo].nome, ricetta: recipe, img: thumb() }); store.lib = store.lib.slice(0, 60); if (!save()) { store.lib.shift(); save(); return toast('Libreria piena: lo spazio del browser è finito (le immagini acquisite occupano molto). Elimina qualche elemento.'); } paintLib(); $('#libName').value = ''; toast('Salvato nella libreria'); };
+
+// ---- acquisizione dal mondo reale (V.0.2.0) ----
+setupAcquire({ F, toast, onRecipe: (r) => { recipe = { ...F.defaults(r.tipo), ...r }; paint(); rebuild(true); } });
 
 // ---- avvio -----------------------------------------------------------------------------------
 paint(); rebuild(true); paintLib(); resize();

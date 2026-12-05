@@ -10,6 +10,19 @@ A ogni rilascio aggiorna **entrambi**.
 
 ---
 
+## V.0.2.0 — in sviluppo (ramo `v0.2.0`) · piano in `docs/PIANO-V0.2.0.md`
+### Step A — Acquisizione dal mondo reale · 2026-12-05
+- **Webcam**: scelta della fotocamera, autoscatto, scatto a piena risoluzione, messaggi chiari se manca il permesso o la pagina non è https/localhost
+- **Da foto**: file, trascina e rilascia, incolla con Ctrl+V; rotazione EXIF delle foto da telefono applicata
+- **Da scansione**: JPG/PNG dello scanner con raddrizzamento, ritaglio del foglio e carta riportata a bianco; TIFF e PDF rifiutati con spiegazione
+- **Digitalizzazione** con rapporto dei passi e dei limiti: bilanciamento del bianco, sfondo uniforme rimosso, ritaglio, palette, bande, motivo della maglia, corporatura stimata
+- **Uscite**: ricetta personaggio · ricetta oggetto/veicolo/creatura · sprite (originale, cartone, pixel art) · texture senza cuciture · tema per interfacce
+- Nuovo tipo **immagine** (sagoma o piastrella) nella Forge
+- **Formato ricetta 2** (`formato`, `sorgente`, `riferimento`), migrazione automatica delle ricette V.0.1.0, controllo dei valori con avvisi
+- Test automatici: `test/acquisizione.html`
+
+---
+
 ## V.0.1.0 — Prima versione: il motore che crea le grafiche · 2026-12-03
 - **GPverse Atelier**: app per creare grafiche con cursori, descrizione a parole, colori presi da una foto, ricetta JSON e libreria personale
 - **Forge**: modelli 3D parametrici con scheletro per personaggi umani, creature (lupo, cane, cavallo, orso, gatto, drago), veicoli, alberi, rocce, edifici, oggetti e terreni

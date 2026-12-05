@@ -13,6 +13,8 @@ import * as creature from './creature.js';
 import * as vehicle from './vehicle.js';
 import * as props from './props.js';
 import { Baker, downloadCanvas, download } from './bake.js';
+import * as image from './image-card.js';
+import { migrate, validate, FORMATO } from './recipe.js';
 import { restyle, setOutline, studioLights, material } from './style.js';
 import { rng } from '../core.js';
 import { parse, rgb2hsl, hex } from '../color.js';
@@ -26,16 +28,18 @@ export const MODELS = {
   edificio: { nome: 'Edificio', schema: props.BUILDING_SCHEMA, build: props.buildBuilding, anims: { fermo: { durata: 1, ciclo: true } } },
   oggetto:  { nome: 'Oggetto', schema: props.PROP_SCHEMA, build: props.buildProp, anims: { fermo: { durata: 1, ciclo: true }, rotola: { durata: 1, ciclo: true }, rimbalzo: { durata: 1, ciclo: true }, vento: { durata: 2, ciclo: true }, fiamma: { durata: 1, ciclo: true }, giro: { durata: 1.5, ciclo: true } } },
   terreno:  { nome: 'Terreno', schema: props.GROUND_SCHEMA, build: props.buildGround, anims: { fermo: { durata: 1, ciclo: true } } },
+  // V.0.2.0: immagini acquisite da webcam, foto o scansione
+  immagine: { nome: 'Immagine', schema: image.SCHEMA, build: image.buildImage, anims: image.ANIM_INFO, acquisita: true },
 };
 
 export function forge(T) {
   useThree(T);
-  return { MODELS, build, Baker, exportGLB, randomRecipe, fromText, paletteFromImage, defaults, restyle, setOutline, studioLights, material, downloadCanvas, download, animInfo };
+  return { MODELS, build, Baker, exportGLB, randomRecipe, fromText, paletteFromImage, defaults, restyle, setOutline, studioLights, material, downloadCanvas, download, animInfo, migrate, validate, FORMATO, preloadImage: image.preloadImage, registerImage: image.registerImage };
 }
 
 export function defaults(tipo) {
   const M = MODELS[tipo];
-  return { tipo, seed: 1, ...Object.fromEntries(Object.entries(M.schema).map(([k, v]) => [k, v.def])) };
+  return { formato: FORMATO, tipo, seed: 1, ...Object.fromEntries(Object.entries(M.schema).map(([k, v]) => [k, v.def])) };
 }
 export function animInfo(model) {
   const t = model.root.userData.gp?.tipo; const info = MODELS[t]?.anims || {};
@@ -44,6 +48,7 @@ export function animInfo(model) {
 
 // costruisce un modello dalla ricetta
 export function build(recipe, style = 'cartone') {
+  recipe = migrate(recipe);                       // le ricette V.0.1.0 restano valide
   const tipo = recipe.tipo || 'umano', M = MODELS[tipo];
   if (!M) throw new Error('GPverse Forge: tipo sconosciuto ' + tipo);
   const model = M.build(recipe, style);
@@ -60,10 +65,11 @@ function outlineFor(root) {
 
 // ricetta casuale (stesso seme = stesso risultato)
 export function randomRecipe(tipo, seed = Math.random() * 1e6 | 0) {
-  const r = rng(seed), out = { tipo, seed };
+  const r = rng(seed), out = { formato: FORMATO, tipo, seed };
   for (const [k, v] of Object.entries(MODELS[tipo].schema)) {
     if (v.tipo === 'scelta') out[k] = r.pick(v.valori);
     else if (v.tipo === 'numero') { const x = v.min + r() * (v.max - v.min); out[k] = +(Math.round(x / v.passo) * v.passo).toFixed(3); if (v.etichette === undefined && (k === 'altezza' || k === 'lunghezza' || k === 'grandezza')) out[k] = +(v.def * (0.85 + r() * 0.3)).toFixed(2); }
+    else if (v.tipo === 'immagine') continue;
     else if (v.tipo === 'colore') out[k] = v.suggeriti ? r.pick(v.suggeriti) : hex({ r: r() * 255, g: r() * 255, b: r() * 255 });
   }
   if (tipo === 'umano') { out.eta = 18 + Math.floor(r() * 22); out.testa = 1; if (out.sesso === 'donna') out.barba = 'nessuna'; }

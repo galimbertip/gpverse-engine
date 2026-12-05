@@ -1,10 +1,23 @@
 // GPverse Engine — versione e storia delle versioni (V.major.minor.patch)
 // A ogni rilascio aggiornare: VERSION, HISTORY, CHANGELOG.md
-export const VERSION = 'V.0.1.0';
+export const VERSION = 'V.0.2.0';
+// stato del rilascio: 'sviluppo' finché tutti gli step del piano (docs/PIANO-V0.2.0.md) non sono chiusi
+export const STATO = 'sviluppo';
 export const BRAND = 'GPverse';
 export const NAME = 'GPverse Engine';
 
 export const HISTORY = [
+  {
+    version: 'V.0.2.0', date: '2026-12-05', title: 'In sviluppo — step A: acquisizione dal mondo reale',
+    notes: [
+      'Acquisizione da webcam (scelta fotocamera, autoscatto, scatto a piena risoluzione), da foto (file, trascina, incolla) e da scansione (raddrizza, ritaglia il foglio, carta bianca)',
+      'Digitalizzazione con rapporto dei passi: bilanciamento del bianco, rimozione dello sfondo uniforme, ritaglio, palette, lettura per bande, motivo della maglia, corporatura stimata',
+      'Uscite: ricetta personaggio, ricetta oggetto/veicolo/creatura, sprite (originale, cartone, pixel art), texture senza cuciture, tema per interfacce con contrasto verificato',
+      'Nuovo tipo "immagine" (sagoma o piastrella) fotografabile ed esportabile come gli altri',
+      'Formato ricetta 2 (campi "formato", "sorgente", "riferimento") con migrazione automatica delle ricette V.0.1.0 e controllo dei valori',
+      'Prossimi step: base grafica per interfacce, figura umana anatomica (corpo unico con scheletro), cavallo e drago rifiniti',
+    ],
+  },
   {
     version: 'V.0.1.0', date: '2026-12-03', title: 'Prima versione: il motore che crea le grafiche',
     notes: [
@@ -20,5 +33,5 @@ export const HISTORY = [
 ];
 
 // firma del motore (resta anche nel codice minimizzato)
-export const SIGNATURE = Object.freeze({ brand: BRAND, name: NAME, version: VERSION, by: 'GPverse — Paolo' });
+export const SIGNATURE = Object.freeze({ brand: BRAND, name: NAME, version: VERSION, stato: STATO, by: 'GPverse — Paolo' });
 if (typeof globalThis !== 'undefined') globalThis.__GPVERSE_ENGINE__ = SIGNATURE;

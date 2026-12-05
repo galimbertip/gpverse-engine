@@ -25,6 +25,19 @@ Le ricette sono JSON: si possono copiare, incollare, salvare nella libreria. Cla
   "abito": "calcio", "colore1": "#f4f4f4", "colore2": "#141414", "motivo": "strisce", "numero": 10 }
 ```
 
+## Acquisizione dal mondo reale (V.0.2.0, ramo `v0.2.0`)
+Nell'Atelier: **📷 Acquisisci** → *Webcam*, *Da foto* o *Da scansione* → scegli cosa ricavarne → **Digitalizza** → **Usa nell'Atelier** (o scarica PNG/JSON).
+Il pannello mostra ogni passo fatto e i limiti. Tutto avviene nel browser, nessuna immagine viene inviata.
+
+### Provare in locale (serve per la webcam: https o localhost)
+```bash
+git clone https://github.com/galimbertip/gpverse-engine && cd gpverse-engine
+git checkout v0.2.0
+python3 -m http.server 8000
+```
+- test automatici: http://localhost:8000/test/acquisizione.html (tutte le righe devono essere verdi)
+- app: http://localhost:8000/atelier/
+
 ## Dal codice di un gioco
 ```js
 import * as THREE from 'three';

@@ -58,6 +58,17 @@
   dialog::backdrop { background: rgba(0,0,0,.6); } dialog ul { color: var(--dim); padding-left: 18px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #232050; border: 1px solid var(--acc2); padding: 8px 14px; border-radius: 10px; opacity: 0; transition: opacity .3s; pointer-events: none; }
   .toast.on { opacity: 1; }
+  #acq { max-width: 1080px; width: 96vw; padding: 16px 18px; }
+  #acq h2 { margin: 0 0 8px; font-size: 18px; }
+  .acqgrid { display: grid; grid-template-columns: 1fr 1fr 300px; gap: 14px; }
+  .acqgrid canvas, .acqgrid video { width: 100%; aspect-ratio: 4/3; background: repeating-conic-gradient(#2a2840 0 25%, #1e1c30 0 50%) 0 0/16px 16px; border-radius: 10px; display: block; object-fit: contain; }
+  #acqTabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  #acqFileBox { border: 2px dashed var(--line); border-radius: 10px; padding: 10px; }
+  #acqFileBox.over { border-color: var(--acc); }
+  #acqSteps { padding-left: 18px; color: var(--dim); font-size: 12.5px; max-height: 210px; overflow: auto; margin: 6px 0; }
+  #acqSteps b { color: var(--txt); font-weight: 600; } #acqSteps .warn { color: #f0b060; }
+  #acqLimits { padding-left: 18px; color: var(--dim); font-size: 12px; }
+  .lbl { font-size: 12px; color: var(--dim); margin: 6px 0 3px; }
   @media (max-width: 1100px) { .app { grid-template-columns: 1fr; } main { height: 60vh; } aside { border: 0; } }
 </style>
 </head>
@@ -71,6 +82,8 @@
   <aside>
     <h3>Cosa creo</h3>
     <div class="types" id="types"></div>
+    <h3>Dal mondo reale</h3>
+    <div class="row"><button class="main" id="acqOpen" style="background:#6a8cff;border-color:#6a8cff;color:#fff">📷 Acquisisci: webcam · foto · scansione</button></div>
     <h3>Descrivi a parole</h3>
     <textarea id="desc" placeholder="es. calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10"></textarea>
     <div class="row"><button class="main" id="descGo">Crea dalla descrizione</button></div>
@@ -121,6 +134,49 @@
     <div class="lib" id="lib"></div>
   </aside>
 </div>
+<dialog id="acq">
+  <h2>Acquisisci e digitalizza per il gioco</h2>
+  <div id="acqTabs"><button data-m="webcam" class="on">🎥 Webcam</button><button data-m="foto">🖼 Da foto</button><button data-m="scansione">📄 Da scansione</button><span style="flex:1"></span><button id="acqClose">Chiudi</button></div>
+  <div class="acqgrid">
+    <div>
+      <div class="lbl">1 · Acquisizione</div>
+      <div id="acqCamBox">
+        <video id="acqVideo" autoplay muted playsinline></video>
+        <select id="acqCams" style="display:none;margin-top:6px"></select>
+        <div class="row"><label style="flex:0 0 auto"><input type="checkbox" id="acqMirror" checked> specchio</label><select id="acqTimer" style="flex:0 0 120px"><option value="0">subito</option><option value="3">tra 3 s</option><option value="5">tra 5 s</option><option value="10">tra 10 s</option></select><button class="main" id="acqSnap">Scatta</button></div>
+        <p class="note" id="acqCamMsg"></p>
+      </div>
+      <div id="acqFileBox" style="display:none">
+        <input type="file" id="acqFile" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif">
+        <p class="note" id="acqFileHint"></p>
+        <div class="row" id="acqScanOpts" style="display:none"><label><input type="checkbox" id="acqDoc" checked> correggi come documento (ritaglio foglio, raddrizza, carta bianca)</label></div>
+      </div>
+      <div class="lbl">Immagine acquisita</div>
+      <canvas id="acqPrev" width="480" height="360"></canvas>
+    </div>
+    <div>
+      <div class="lbl">2 · Cosa ricavarne</div>
+      <div class="p"><label>Diventa</label><select id="acqTarget"></select><span></span></div>
+      <div class="p"><label>Sfondo</label><select id="acqBg"><option value="auto">togli (sfondo uniforme)</option><option value="tieni">tieni</option></select><span></span></div>
+      <div class="p"><label>Tolleranza</label><input type="range" id="acqTol" min="0.04" max="0.4" step="0.01" value="0.16"><output id="acqTolV">0.16</output></div>
+      <div class="p"><label>Stile sprite</label><select id="acqStyle"><option value="originale">originale</option><option value="cartone">cartone</option><option value="pixel">pixel art</option></select><span></span></div>
+      <div class="p"><label>Pixel (px)</label><input type="range" id="acqPx" min="16" max="160" step="4" value="64"><span></span></div>
+      <div class="p"><label>Palette</label><select id="acqPal"><option value="avventura">Avventura 32</option><option value="pico8">PICO-8</option><option value="ega">EGA</option><option value="propria">colori della foto</option></select><span></span></div>
+      <div class="row"><button class="main" id="acqGo" disabled>Digitalizza</button></div>
+      <div class="lbl">Risultato</div>
+      <canvas id="acqOut" width="480" height="360"></canvas>
+      <div class="pal" id="acqPal2"></div>
+      <div class="row"><button id="acqUse" disabled>Usa nell'Atelier</button><button id="acqPng" disabled>⬇ PNG</button><button id="acqJson" disabled>⬇ JSON</button></div>
+    </div>
+    <div>
+      <div class="lbl">3 · Cosa ha fatto il motore</div>
+      <ol id="acqSteps"><li>Acquisisci un'immagine e premi Digitalizza.</li></ol>
+      <div class="lbl">Limiti da sapere</div>
+      <ul id="acqLimits"></ul>
+      <p class="note">Tutto avviene nel browser: le immagini non vengono inviate a nessun server.</p>
+    </div>
+  </div>
+</dialog>
 <dialog id="hist"><h3>Storia delle versioni</h3><div id="histBody"></div><p><button onclick="hist.close()">Chiudi</button></p></dialog>
 <div class="toast" id="toast"></div>
 <script type="module" src="atelier.js"></script>
