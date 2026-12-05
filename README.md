@@ -25,6 +25,13 @@ Le ricette sono JSON: si possono copiare, incollare, salvare nella libreria. Cla
   "abito": "calcio", "colore1": "#f4f4f4", "colore2": "#141414", "motivo": "strisce", "numero": 10 }
 ```
 
+## Come servizio per altri programmi (V.0.2.0, ramo `v0.2.0`)
+```bash
+npm install && npm run servizio          # API su http://127.0.0.1:7777
+npx gpverse genera '{"tipo":"ui-pulsante","testo":"Salva","icona":"salva"}' --uscite png,svg,css
+```
+Contratto, CLI, SDK, MCP e modelli base: **`docs/SERVIZIO.md`**. Interfacce nell'Atelier: `atelier/interfaccia.html`.
+
 ## Acquisizione dal mondo reale (V.0.2.0, ramo `v0.2.0`)
 Nell'Atelier: **📷 Acquisisci** → *Webcam*, *Da foto* o *Da scansione* → scegli cosa ricavarne → **Digitalizza** → **Usa nell'Atelier** (o scarica PNG/JSON).
 Il pannello mostra ogni passo fatto e i limiti. Tutto avviene nel browser, nessuna immagine viene inviata.
@@ -53,7 +60,10 @@ Serve un *import map* con `three` e `three/addons/` (vedi `atelier/index.html`).
 ## Struttura
 | cartella | cosa c'è |
 |---|---|
-| `atelier/` | l'app GPverse Atelier |
+| `core/` | **porta d'ingresso del motore**: contratto, interfacce (SVG), motore ibrido, materiali PBR |
+| `service/`, `sdk/` | servizio HTTP, CLI, MCP, client per i programmi |
+| `templates/` | modelli base `.glb` del motore ibrido |
+| `atelier/` | l'app GPverse Atelier (solo interfaccia) |
 | `src/forge/` | i modelli parametrici (umano, creatura, veicolo, ambienti), animazioni, fotografo sprite, export .glb, descrizione a parole |
 | `src/` | cassetta degli attrezzi: colori e rampe, Pittore 2D, texture procedurali, strumenti per immagini Arena, particelle, post-processing, 3D leggero |
 | `showcase/` | vetrina degli strumenti (con una scena di Ombra & Corona) |

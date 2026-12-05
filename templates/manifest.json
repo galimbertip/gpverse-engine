@@ -1,0 +1,17 @@
+{
+  "versione": 1,
+  "descrizione": "Modelli base (.glb) del motore ibrido GPverse. Ogni voce: id, nome, tipo, file, altezzaBase (metri), licenza, autore; facoltativi: slot (slot → parole nei nomi di mesh/materiali), ossa (giunto GPverse → nome osso), morph (parametro ricetta → morph target).",
+  "modelli": [
+    {
+      "id": "gpverse-umano-base",
+      "nome": "Umano base GPverse (dimostrativo)",
+      "tipo": "umano",
+      "file": "templates/gpverse-umano-base.glb",
+      "altezzaBase": 1.8,
+      "licenza": "GPverse — generato dal motore stesso",
+      "autore": "GPverse Engine V.0.2.0",
+      "note": "Serve a collaudare la catena ibrida (caricamento, slot, proporzioni, animazioni, esportazione). Va sostituito da un modello scolpito: vedi docs/SERVIZIO.md, sezione Modelli base.",
+      "slot": { "maglia": ["torace", "braccio"], "pantaloni": ["bacino", "coscia"], "calzettoni": ["stinco"], "scarpe": ["piede", "suola"], "pelle": ["testa", "naso", "orecchio", "mano", "pollice", "avambraccio", "collo"], "capelli": ["capelli"] }
+    }
+  ]
+}

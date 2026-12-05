@@ -5,8 +5,12 @@ import { forge, MODELS } from '../src/forge/index.js';
 import { VERSION, HISTORY, STATO } from '../src/version.js';
 import { PALETTES } from '../src/color.js';
 import { setupAcquire } from './acquire-ui.js';
+import { createEngine } from '../core/gpverse.js';
+import { studioEnvironment } from '../core/materials.js';
 
 const F = forge(THREE);
+// il CORE del motore: la stessa porta usata dal servizio, dalla CLI e dai tuoi programmi
+const engine = createEngine(THREE, { base: '../' });
 const $ = (s) => document.querySelector(s);
 const toast = (t) => { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2200); };
 
@@ -41,6 +45,10 @@ const ring = new THREE.Mesh(new THREE.RingGeometry(0.995, 1, 96).rotateX(-Math.P
 scene.add(ring);
 const holder = new THREE.Group(); scene.add(holder);
 
+async function lookFor(st) {
+  if (st === 'realistico') { scene.environment = await studioEnvironment(renderer); scene.environmentIntensity = 0.55; renderer.toneMapping = THREE.AgXToneMapping; }
+  else { scene.environment = null; renderer.toneMapping = THREE.NoToneMapping; }
+}
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const px = style === 'pixel';
@@ -169,7 +177,7 @@ $('#descGo').onclick = () => {
 
 // ---- stile e animazione -------------------------------------------------------------------
 $('#style').value = style;
-$('#style').onchange = () => { style = $('#style').value; store.style = style; save(); resize(); rebuild(true); };
+$('#style').onchange = async () => { style = $('#style').value; store.style = style; save(); await lookFor(style); resize(); rebuild(true); };
 $('#anim').onchange = () => { anim = $('#anim').value; t0 = performance.now(); };
 $('#play').onclick = () => { playing = !playing; $('#play').textContent = playing ? '⏸' : '▶'; };
 
@@ -212,33 +220,19 @@ $('#bake').onclick = async () => {
   $('#bake').disabled = true; $('#bake').textContent = 'Fotografo…';
   await new Promise(r => setTimeout(r, 30));
   try {
-    baker ??= new F.Baker();
-    const sAnim = $('#sAnim').value, list = sAnim === '*' ? F.animInfo(model) : F.animInfo(model).filter(a => a.nome === sAnim);
-    const st = style;
-    const palName = $('#sPal').value;
-    const opt = { angles: +$('#sAngles').value, frames: +$('#sFrames').value, cell: +$('#sCell').value, elevation: +$('#sElev').value, style: st, shadow: $('#sShadow').value === '1', pixel: { size: +$('#sPx').value, palette: palName === 'libera' ? null : PALETTES[palName] } };
-    const parts = [];
-    for (const a of list) {
-      const m = F.build(recipe, st === 'pixel' ? 'pixel' : st);
-      const frames = a.ciclo || list.length === 1 ? opt.frames : opt.frames;
-      parts.push({ a, ...baker.bake(m, { ...opt, anim: a.nome, frames: a.nome === 'fermo' && list.length > 1 ? Math.min(4, frames) : frames, durata: a.durata }) });
-      dispose(m.root);
-    }
-    // un solo foglio: animazioni una sotto l'altra
-    const W = Math.max(...parts.map(p => p.canvas.width)), H = parts.reduce((s, p) => s + p.canvas.height, 0);
-    const sheet = document.createElement('canvas'); sheet.width = W; sheet.height = H;
-    const sc = sheet.getContext('2d'); let y = 0;
-    const meta = { motore: 'GPverse Engine ' + VERSION, ricetta: recipe, stile: st, cella: parts[0].meta.cella, ancora: parts[0].meta.ancora, angoli: opt.angles, elevazione: opt.elevation, animazioni: [] };
-    for (const p of parts) {
-      sc.drawImage(p.canvas, 0, y);
-      meta.animazioni.push({ nome: p.a.nome, y, righe: p.meta.righe, fotogrammi: p.meta.fotogrammi, fps: Math.round(p.meta.fotogrammi / p.a.durata), ciclo: p.a.ciclo, angoli: p.meta.frames.filter(f => f.fotogramma === 0).map(f => f.angolo) });
-      y += p.canvas.height;
-    }
+    const sAnim = $('#sAnim').value, palName = $('#sPal').value;
+    // stessa richiesta che manderebbe un programma esterno al servizio
+    const res = await engine.generate({ gpverse: 1, ricetta: recipe, uscite: [{ formato: 'spritesheet', stile: style, angoli: +$('#sAngles').value, animazione: sAnim === '*' ? 'tutte' : sAnim, fotogrammi: +$('#sFrames').value, cella: +$('#sCell').value, visuale: +$('#sElev').value, ombra: $('#sShadow').value === '1', pixel: +$('#sPx').value, palette: palName }] });
+    if (!res.ok) throw new Error(res.errori.join('; '));
+    const png = res.file.find(f => f.formato === 'png'), js = res.file.find(f => f.formato === 'json');
+    const img = new Image(); img.src = 'data:image/png;base64,' + png.base64; await img.decode();
+    const sheet = document.createElement('canvas'); sheet.width = img.width; sheet.height = img.height; sheet.getContext('2d').drawImage(img, 0, 0);
+    const meta = { ...JSON.parse(js.testo), stile: style };
     lastSheet = { canvas: sheet, meta };
     const box = $('#sheetBox'); box.innerHTML = ''; box.append(sheet); box.style.display = 'block';
     $('#dlPng').disabled = $('#dlJson').disabled = false;
     startPreview(lastSheet);
-    toast(`Foglio pronto: ${sheet.width}×${sheet.height} px`);
+    toast(`Foglio pronto: ${sheet.width}×${sheet.height} px (${res.ms} ms)`);
   } catch (e) { console.error(e); toast('Errore: ' + e.message); }
   $('#bake').disabled = false; $('#bake').textContent = 'Crea foglio sprite';
 };
@@ -261,7 +255,12 @@ $('#dlJson').onclick = () => lastSheet && F.download(new Blob([JSON.stringify(la
 // ---- modello 3D -----------------------------------------------------------------------------
 $('#dlGlb').onclick = async () => {
   $('#dlGlb').disabled = true; toast('Preparo il modello 3D…');
-  try { const blob = await F.exportGLB({ recipe, root: model.root, anims: model.anims }); F.download(blob, `gpverse_${fileBase()}.glb`); toast(`.glb pronto (${Math.round(blob.size / 1024)} KB)`); }
+  try {
+    const res = await engine.generate({ gpverse: 1, ricetta: recipe, uscite: [{ formato: 'glb' }] });
+    if (!res.ok) throw new Error(res.errori.join('; '));
+    const f = res.file[0], bin = atob(f.base64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    F.download(new Blob([u], { type: f.mime }), `gpverse_${fileBase()}.glb`); toast(`.glb pronto (${Math.round(f.byte / 1024)} KB)`);
+  }
   catch (e) { console.error(e); toast('Errore: ' + e.message); }
   $('#dlGlb').disabled = false;
 };
@@ -295,7 +294,7 @@ $('#libSave').onclick = () => { (store.lib ??= []).unshift({ nome: $('#libName')
 setupAcquire({ F, toast, onRecipe: (r) => { recipe = { ...F.defaults(r.tipo), ...r }; paint(); rebuild(true); } });
 
 // ---- avvio -----------------------------------------------------------------------------------
-paint(); rebuild(true); paintLib(); resize();
+paint(); rebuild(true); paintLib(); resize(); lookFor(style);
 const loop = (now) => {
   requestAnimationFrame(loop);
   controls.update();

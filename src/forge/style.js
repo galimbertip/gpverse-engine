@@ -4,6 +4,7 @@
 // 'pixel' (cartone a bassa risoluzione, poi palette e contorno 1px nel baker), 'lowpoly' (sfaccettato).
 import { THREE } from './ref.js';
 import { parse } from '../color.js';
+import { pbr, presetFor } from '../../core/materials.js';
 
 let toonRamp = null;
 function ramp() {
@@ -23,6 +24,7 @@ export function material(style, o = {}) {
   if (o.transparent) { base.transparent = true; base.opacity = o.opacity ?? 1; }
   if (o.side) base.side = o.side;
   let m;
+  if (style === 'realistico') { m = pbr({ preset: o.preset || 'plastica', colore: o.color, map: o.map, emissive: o.emissive, emissiveIntensity: o.emissiveIntensity, transparent: o.transparent, opacity: o.opacity, side: o.side }); m.userData.gp = { ...o, realistico: true, pbr: o.preset || 'plastica' }; return m; }
   if (style === 'cartone' || style === 'pixel') m = new THREE.MeshToonMaterial({ ...base, gradientMap: ramp() });
   else m = new THREE.MeshStandardMaterial({ ...base, roughness: o.rough ?? 0.75, metalness: o.metal ?? 0, flatShading: style === 'lowpoly' });
   m.userData.gp = { ...o };
@@ -35,11 +37,23 @@ export function restyle(root, style) {
     if (!obj.isMesh || obj.userData.gpOutline || obj.userData.keepMaterial) return;
     const old = obj.material;
     const o = old.userData.gp || { color: '#' + old.color.getHexString(), map: old.map };
-    obj.material = material(style, o);
+    obj.material = material(style, style === 'realistico' ? { ...o, preset: presetFor(obj.name, o) } : o);
     old.dispose();
   });
   setOutline(root, style === 'cartone' ? outlineWidth(root) : 0);
 }
+
+// stile realistico: ogni pezzo prende il preset PBR adatto al suo nome (pelle, tessuto, metallo…)
+export function applyRealistic(root) {
+  root.traverse(obj => {
+    if (!obj.isMesh || obj.userData.gpOutline || obj.userData.keepMaterial) return;
+    const o = obj.material.userData.gp || {};
+    if (!o.realistico) return;
+    const preset = o.preset && o.preset !== 'plastica' ? o.preset : presetFor(obj.name, o);
+    if (preset !== (obj.material.userData.gp.pbr)) { const old = obj.material; obj.material = material('realistico', { ...o, preset }); if (!NOSHARE.has(old)) old.dispose(); }
+  });
+}
+const NOSHARE = new WeakSet();
 
 // ---- contorno "a guscio rovesciato" (stile cartone) ----------------------------------------
 const outlineMat = (color, width) => {
@@ -61,7 +75,7 @@ export function setOutline(root, width = 0, color = '#1a1222') {
   for (const o of remove) o.parent.remove(o);
   if (!width) return;
   const add = [];
-  root.traverse(o => { if (o.isMesh && !o.userData.gpOutline && !o.userData.noOutline) add.push(o); });
+  root.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !o.userData.gpOutline && !o.userData.noOutline) add.push(o); });
   for (const o of add) {
     // spessore in coordinate locali: compenso la scala del pezzo
     const sc = o.getWorldScale(new THREE.Vector3()), k = 3 / (sc.x + sc.y + sc.z);

@@ -11,6 +11,17 @@ A ogni rilascio aggiorna **entrambi**.
 ---
 
 ## V.0.2.0 — in sviluppo (ramo `v0.2.0`) · piano in `docs/PIANO-V0.2.0.md`
+### Step B — Core, servizio, interfacce, motore ibrido · 2026-12-05
+- **Separazione core / Atelier**: `core/` è l'unica porta d'ingresso del motore (`generate(richiesta)`); l'Atelier lo usa come qualsiasi altro programma
+- **Contratto v1** richiesta → risposta (`core/contract.js`, `docs/SERVIZIO.md`): ricetta JSON → PNG, SVG, sprite sheet + JSON, `.glb`, CSS; alias inglesi (`character`, `ui-button`, `ui-input`…); avvisi ed errori spiegati
+- **Servizio locale HTTP** (`npm run servizio`), **CLI** (`npx gpverse`), **SDK** (`sdk/gpverse-client.js`), **server MCP** (`service/mcp.js`)
+- **Interfacce**: tema con leggibilità AA verificata, 59 icone GPverse in 5 stili, pulsanti (4 varianti × 5 stati), campi (normale, focus, errore, disattivo), pannelli con dati 9-slice, interruttore, casella, cursore, barra, 10 sfondi, kit completo con atlante; materiali piatto · morbido · vetro · metallo · fantasy · pixel. Funziona anche in Node, senza browser
+- **Motore ibrido**: modelli base `.glb` (`templates/manifest.json`) + ricetta: colori/materiali/texture per slot, altezza, corporatura (morph o ossa), animazioni del file o procedurali; riconoscimento degli scheletri Mixamo
+- **Stile "realistico"**: materiali PBR con mappe normali procedurali e luce d'ambiente, applicabili a tutti i modelli (ricette V.0.1.0 comprese)
+- Atelier: pagina **Interfacce**; fogli sprite e `.glb` generati tramite il core
+- Correzione: il preset delle creature (es. "cavallo") ora prevale sui valori predefiniti quando la ricetta arriva dal servizio
+- Test: `npm test` (10 test del core + 13 controlli end-to-end del servizio)
+
 ### Step A — Acquisizione dal mondo reale · 2026-12-05
 - **Webcam**: scelta della fotocamera, autoscatto, scatto a piena risoluzione, messaggi chiari se manca il permesso o la pagina non è https/localhost
 - **Da foto**: file, trascina e rilascia, incolla con Ctrl+V; rotazione EXIF delle foto da telefono applicata

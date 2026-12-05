@@ -42,7 +42,13 @@ Ramo di lavoro: `v0.2.0`. Su `main` (e su GitHub Pages) resta la V.0.1.0 finché
 - Atelier: pannello "Acquisisci" con rapporto dei passi e dei limiti.
 - Test: `test/acquisizione.html`, 22 controlli automatici.
 
-### Step B — Base grafica per interfacce (UI)
+### Step B — Core, servizio, interfacce, ibrido ✅ (fatto in questo ramo)
+Architettura e contratto in `docs/SERVIZIO.md`. Riassunto delle scelte:
+- **Un solo motore, tante porte**: `core/gpverse.js` espone `generate(richiesta)`. L'Atelier, il servizio HTTP, la CLI, l'SDK e il server MCP usano tutti quella funzione, quindi danno gli stessi risultati.
+- **Node quando basta, browser invisibile quando serve**: le interfacce (SVG/CSS/JSON) si generano in Node puro. PNG, sprite e `.glb` passano a un Chrome/Edge invisibile che carica lo stesso core, così niente codice duplicato e nessuna differenza fra Atelier e servizio.
+- **Ibrido**: `ricetta.base` sceglie un modello `.glb` scolpito; il resto della ricetta lo personalizza. Senza `base` il modello resta procedurale come nella V.0.1.0.
+
+### Step B (dettaglio originale) — Base grafica per interfacce (UI)
 - `src/ui/tokens.js`: tema (colori, raggi, ombre, tipografia, spaziature), dalla palette o dal tema digitalizzato, con controllo del contrasto (WCAG AA).
 - `src/ui/widgets.js`: generatori parametrici per pannello, pulsante (normale, sopra, premuto, disattivo), campo di testo, interruttore, cursore, casella, scheda, barra di avanzamento, finestra.
 - `src/ui/icons.js`: set di icone vettoriali generate da ricetta (tratto, riempimento, angoli): almeno 40 icone di base (casa, impostazioni, gioca, pausa, salva, cerca, utente, cuore, stella, moneta, spada, scudo…).
@@ -50,6 +56,13 @@ Ramo di lavoro: `v0.2.0`. Su `main` (e su GitHub Pages) resta la V.0.1.0 finché
 - Esportazioni: **PNG + 9-slice JSON** (per i giochi), **SVG**, **variabili CSS + componenti web** `<gp-button>`, `<gp-panel>` (per i programmi), atlante unico con mappa JSON.
 - Ricetta: `tipo: "ui"`, con `famiglia: tema | pulsante | pannello | campo | icona | sfondo | kit`.
 - Atelier: famiglia "Interfaccia" con anteprima di una schermata d'esempio.
+
+### Piano di upgrade grafico (senza rompere le ricette V.0.1.0)
+1. **Subito, con l'ibrido**: un modello base scolpito con scheletro (MakeHuman/MPFB CC0, Blender) in `templates/` dà il salto di forma su volto, mani, giunture e pieghe. Le ricette esistenti lo usano aggiungendo solo `"base": { "template": "…" }`.
+2. **Materiali e luci**: stile "realistico" già attivo (PBR, mappe normali, luce d'ambiente). Prossimi passi: occlusione d'ambiente cotta, ombre di contatto morbide nel fotografo, texture acquisite sugli slot (maglia vera dalla foto).
+3. **Forma procedurale** (step C qui sotto): il corpo unico continuo con scheletro sostituisce i pezzi; stessi parametri di ricetta, quindi le ricette V.0.1.0 producono la versione migliorata dello stesso personaggio. Per chi vuole il vecchio aspetto, `"qualita": "v1"` lo conserva.
+4. **Interfacce**: aggiungere l'atlante unico con impacchettamento, i componenti web `<gp-button>` e l'esportazione del tema per Godot.
+5. **Garanzie**: test con immagini di riferimento ("golden") per ogni famiglia e stile, così ogni miglioramento è misurato e nessuna regressione passa inosservata.
 
 ### Step C — Figura umana anatomica
 Obiettivo: niente più "pezzi sovrapposti", ma un corpo unico, continuo e articolato.

@@ -15,7 +15,7 @@ import * as props from './props.js';
 import { Baker, downloadCanvas, download } from './bake.js';
 import * as image from './image-card.js';
 import { migrate, validate, FORMATO } from './recipe.js';
-import { restyle, setOutline, studioLights, material } from './style.js';
+import { restyle, setOutline, studioLights, material, applyRealistic } from './style.js';
 import { rng } from '../core.js';
 import { parse, rgb2hsl, hex } from '../color.js';
 
@@ -42,6 +42,7 @@ export function defaults(tipo) {
   return { formato: FORMATO, tipo, seed: 1, ...Object.fromEntries(Object.entries(M.schema).map(([k, v]) => [k, v.def])) };
 }
 export function animInfo(model) {
+  if (model.animInfo) return model.animInfo;
   const t = model.root.userData.gp?.tipo; const info = MODELS[t]?.anims || {};
   return model.anims.map(n => ({ nome: n, ...(info[n] || { durata: 1, ciclo: true }) }));
 }
@@ -55,6 +56,7 @@ export function build(recipe, style = 'cartone') {
   model.style = style;
   model.recipe = { tipo, ...recipe };
   if (style === 'cartone') setOutline(model.root, outlineFor(model.root));
+  if (style === 'realistico') applyRealistic(model.root);
   if (model.pose) model.pose('fermo', 0);
   return model;
 }

@@ -22,6 +22,21 @@ export class Baker {
     sh.renderOrder = -1; this.shadow = sh; this.scene.add(sh);
   }
 
+  // da chiamare prima di bake() con lo stile realistico: prepara l'ambiente di luce (riflessi)
+  async ready(style) {
+    if (style === 'realistico') {
+      const { studioEnvironment } = await import('../../core/materials.js');
+      this.scene.environment = await studioEnvironment(this.renderer);
+      this.scene.environmentIntensity = 0.55;
+      this.renderer.toneMapping = THREE.AgXToneMapping; this.renderer.toneMappingExposure = 1.0;
+      this.lights.children.forEach(l => { if (!l.isLight) return; l.userData.i0 ??= l.intensity; l.intensity = l.userData.i0 * 0.7; });
+    } else {
+      this.scene.environment = null; this.renderer.toneMapping = THREE.NoToneMapping;
+      this.lights.children.forEach(l => { if (l.isLight && l.userData.i0 != null) l.intensity = l.userData.i0; });
+    }
+    return this;
+  }
+
   // inquadratura che contiene il modello in tutti i fotogrammi e da tutti gli angoli
   frameBox(model, anim, samples = 8) {
     const box = new THREE.Box3(), tmp = new THREE.Box3();
@@ -40,6 +55,7 @@ export class Baker {
   bake(model, o = {}) {
     const opt = { angles: 1, anim: null, frames: 1, cell: 128, elevation: 15, style: 'cartone', shadow: true, padding: 0.06, startAngle: 0, ...o };
     if (model.style !== opt.style) { restyle(model.root, opt.style === 'pixel' ? 'pixel' : opt.style); model.style = opt.style; }
+    if (opt.style === 'realistico' && !this.scene.environment) console.warn('GPverse: chiama await baker.ready("realistico") prima di bake() per i riflessi');
     if (opt.style === 'pixel') setOutline(model.root, 0);
     this.turn.add(model.root);
     const fb = this.frameBox(model, opt.anim, 10);

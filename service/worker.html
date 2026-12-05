@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>GPverse Engine — renderer del servizio</title>
+<script type="importmap">{ "imports": { "three": "/lib/three.module.js", "three/addons/": "/lib/addons/" } }</script>
+</head><body>
+<!-- Pagina caricata dal servizio in un browser senza finestra: espone window.gpverse.generate() -->
+<script type="module">
+import * as THREE from 'three';
+import { createEngine } from '/core/gpverse.js';
+window.gpverse = createEngine(THREE, { base: '/' });
+window.pronto = true;
+</script></body></html>

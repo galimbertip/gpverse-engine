@@ -1,0 +1,23 @@
+{
+  "name": "gpverse-engine",
+  "version": "0.2.0",
+  "description": "GPverse Engine — motore grafico GPverse come servizio: ricetta JSON → PNG, SVG, sprite sheet, .glb",
+  "type": "module",
+  "bin": { "gpverse": "service/cli.js" },
+  "main": "sdk/gpverse-client.js",
+  "exports": {
+    ".": "./sdk/gpverse-client.js",
+    "./core": "./core/gpverse.js",
+    "./contract": "./core/contract.js",
+    "./ui": "./core/ui/index.js"
+  },
+  "scripts": {
+    "servizio": "node service/server.js",
+    "mcp": "node service/mcp.js",
+    "test": "node --test test/core.test.mjs && node test/servizio.test.mjs"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "playwright-core": "^1.57.0" },
+  "license": "UNLICENSED",
+  "author": "GPverse — Paolo"
+}

@@ -8,8 +8,14 @@ export const NAME = 'GPverse Engine';
 
 export const HISTORY = [
   {
-    version: 'V.0.2.0', date: '2026-12-05', title: 'In sviluppo — step A: acquisizione dal mondo reale',
+    version: 'V.0.2.0', date: '2026-12-05', title: 'In sviluppo — step A acquisizione · step B core, servizio, interfacce, ibrido',
     notes: [
+      'GPverse Engine come servizio: core/ separato dall\'Atelier, contratto richiesta→risposta (ricetta JSON → PNG, SVG, sprite sheet + JSON, .glb, CSS)',
+      'Servizio HTTP locale (npm run servizio), CLI (npx gpverse), SDK per i programmi, server MCP per Claude e altri assistenti',
+      'Interfacce per qualsiasi software: tema con leggibilità verificata, 59 icone in 5 stili, pulsanti con 5 stati, campi, pannelli con 9-slice, controlli, 10 sfondi, kit completo; materiali piatto, morbido, vetro, metallo, fantasy, pixel',
+      'Motore ibrido: modelli base scolpiti (.glb) + ricetta (colori e materiali per slot, proporzioni, animazioni; scheletri Mixamo riconosciuti)',
+      'Stile "realistico": materiali PBR (pelle, tessuto, capelli, cuoio, metallo, vetro, legno, pietra…) con mappe normali procedurali e luce d\'ambiente',
+      'Atelier: pagina Interfacce; sprite e .glb ora passano dal core come per i programmi esterni',
       'Acquisizione da webcam (scelta fotocamera, autoscatto, scatto a piena risoluzione), da foto (file, trascina, incolla) e da scansione (raddrizza, ritaglia il foglio, carta bianca)',
       'Digitalizzazione con rapporto dei passi: bilanciamento del bianco, rimozione dello sfondo uniforme, ritaglio, palette, lettura per bande, motivo della maglia, corporatura stimata',
       'Uscite: ricetta personaggio, ricetta oggetto/veicolo/creatura, sprite (originale, cartone, pixel art), texture senza cuciture, tema per interfacce con contrasto verificato',
