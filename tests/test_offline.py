@@ -1,0 +1,149 @@
+"""Test senza rete: catena di lavorazione, quota, errori di Cloudflare, MCP e REST.
+Il "fornitore finto" qui sotto disegna sagome semplici SOLO per collaudare i passaggi
+(scontorno, separazione, foglio, JSON): non è mai usato dal servizio vero.
+    python -m pytest -q tests/test_offline.py
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+import httpx
+import pytest
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from service.character import generate_character, stima_neuroni  # noqa: E402
+from service.models import RichiestaPersonaggio  # noqa: E402
+from service.providers.base import ImmagineGenerata  # noqa: E402
+from service.quota import Registro, QuotaEsaurita, costo_klein4b  # noqa: E402
+
+
+class FornitoreFinto:
+    nome = "finto-solo-test"
+
+    def __init__(self):
+        self.chiamate = []
+
+    def testo(self, sistema, utente, max_token=300):
+        return "tall slim soccer player with olive skin"
+
+    def genera(self, prompt, w, h, seed, riferimenti=None):
+        self.chiamate.append((prompt, w, h, len(riferimenti or [])))
+        img = Image.new("RGB", (w, h), (255, 255, 255))
+        d = ImageDraw.Draw(img)
+        n = 1 if "Show a single" in prompt or w == 768 else int(prompt.split("Show ")[1].split(" ")[0])
+        for i in range(n):
+            cx = int((i + 0.5) * w / n)
+            d.ellipse((cx - 18, 40, cx + 18, 80), fill=(192, 138, 98))
+            d.rectangle((cx - 30, 85, cx + 30, 250), fill=(20, 20, 20))
+            d.rectangle((cx - 25 + (i * 6) % 20, 250, cx - 5, h - 40), fill=(192, 138, 98))
+            d.rectangle((cx + 5, 250, cx + 25 - (i * 6) % 20, h - 40), fill=(192, 138, 98))
+        return ImmagineGenerata(img, "finto", seed, prompt, w, h, costo_klein4b(w, h, [(375, 500)] * len(riferimenti or [])))
+
+
+@pytest.fixture
+def reg(tmp_path, monkeypatch):
+    r = Registro(tmp_path / "q.json", tetto=9000)
+    import service.character as ch
+    monkeypatch.setattr(ch, "REGISTRO", r)
+    return r
+
+
+def test_pipeline_completa(tmp_path, reg):
+    f = FornitoreFinto()
+    req = RichiestaPersonaggio(descrizione="calciatore alto e magro", angolazioni=4, fotogrammi=4, seed=7, cella=96)
+    res = generate_character(req, fornitore=f, cartella=tmp_path)
+    assert len(f.chiamate) == 4, "riferimento + fronte, sinistra, retro (destra è specchiata)"
+    sheet = Image.open(res.sprite_sheet.percorso)
+    assert sheet.size == (4 * 96, 4 * 96) and sheet.mode == "RGBA"
+    meta = json.loads(Path(res.json_dati.percorso).read_text())
+    assert meta["seed"] == 7 and meta["foglio"]["righe"] == 4 and len(meta["fotogrammi"]) == 16
+    assert all(v == "spazi tra le figure" for v in meta["generazione"]["separazione_fotogrammi"].values())
+    assert meta["angolazioni"][2] == {"nome": "destra", "riga": 2, "specchiata_da": "sinistra"}
+    for k in ("anteprima", "anteprima_gif", "riferimento", "ritratto"):
+        assert Path(getattr(res, k).percorso).exists()
+    assert (Path(res.sprite_sheet.percorso).parent / "ricetta.json").exists()
+
+
+def test_stima_e_blocco_prima_di_iniziare(tmp_path, reg):
+    req = RichiestaPersonaggio(descrizione="calciatore", angolazioni=8, fotogrammi=8)
+    stima = stima_neuroni(req)
+    reg.registra(9000 - stima + 1)
+    f = FornitoreFinto()
+    with pytest.raises(QuotaEsaurita):
+        generate_character(req, fornitore=f, cartella=tmp_path)
+    assert f.chiamate == [], "nessuna chiamata se la quota non basta per tutto il lavoro"
+
+
+def test_registro_si_azzera_e_blocca(tmp_path):
+    r = Registro(tmp_path / "q.json", tetto=100)
+    r.registra(90)
+    with pytest.raises(QuotaEsaurita):
+        r.prenota(20, "prova")
+    d = json.loads((tmp_path / "q.json").read_text()); d["giorno"] = "2000-01-01"; (tmp_path / "q.json").write_text(json.dumps(d))
+    r.prenota(20, "prova")  # giorno nuovo: azzerato
+    r.blocca()
+    with pytest.raises(QuotaEsaurita):
+        r.prenota(1, "prova")
+
+
+@pytest.mark.parametrize("status,body,errore", [
+    (429, {"success": False, "errors": [{"code": 3036, "message": "You have used up your daily free allocation of 10,000 neurons"}]}, "QuotaEsaurita"),
+    (403, {"success": False, "errors": [{"code": 5035, "message": "This model requires the Workers Paid plan"}]}, "PianoNonGratuito"),
+    (500, {"success": False, "errors": [{"code": 1, "message": "boom"}]}, "ErroreFornitore"),
+])
+def test_errori_cloudflare(tmp_path, status, body, errore):
+    from service.config import Config
+    from service.providers.cloudflare import CloudflareWorkersAI
+    cfg = Config(cf_account_id="x", cf_api_token="y")
+    reg = Registro(tmp_path / "q.json", tetto=9000)
+    p = CloudflareWorkersAI(cfg, reg)
+    p.http = httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(status, json=body)))
+    with pytest.raises(Exception) as e:
+        p.genera("prova", 512, 512, 1)
+    assert type(e.value).__name__ == errore
+    assert reg.stato()["neuroni_usati"] == 0, "una chiamata fallita non consuma la quota nel registro"
+    if errore == "QuotaEsaurita":
+        assert reg.stato()["bloccato_da_cloudflare"]
+
+
+def test_richiesta_multipart_flux2(tmp_path):
+    from service.config import Config
+    from service.providers.cloudflare import CloudflareWorkersAI
+    import base64, io
+    visto = {}
+    buf = io.BytesIO(); Image.new("RGB", (64, 64), "white").save(buf, "JPEG")
+
+    def gestore(req: httpx.Request):
+        visto["ct"] = req.headers["content-type"]; visto["body"] = req.content
+        return httpx.Response(200, json={"success": True, "result": {"image": base64.b64encode(buf.getvalue()).decode()}})
+    p = CloudflareWorkersAI(Config(cf_account_id="acc", cf_api_token="tok"), Registro(tmp_path / "q.json"))
+    p.http = httpx.Client(transport=httpx.MockTransport(gestore))
+    g = p.genera("ciao", 1000, 500, 5, [Image.new("RGB", (900, 1200), "red")])
+    assert visto["ct"].startswith("multipart/form-data")
+    assert b'name="input_image_0"' in visto["body"] and b'name="seed"' in visto["body"]
+    assert (g.larghezza, g.altezza) == (64, 64) and g.neuroni > 0
+
+
+def test_mcp_espone_i_tool():
+    from mcp_server.server import mcp
+    tools = asyncio.run(mcp.list_tools())
+    nomi = {t.name for t in tools}
+    assert {"generate_character", "quota_status", "service_info"} <= nomi
+    gc = next(t for t in tools if t.name == "generate_character")
+    props = gc.input_schema["properties"] if hasattr(gc, "input_schema") else gc.inputSchema["properties"]
+    assert props["angolazioni"]["type"] == "integer" and "descrizione" in (gc.input_schema if hasattr(gc, "input_schema") else gc.inputSchema)["required"]
+
+
+def test_rest_openapi_e_quota(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import api.main as m
+    c = TestClient(m.app)
+    spec = c.get("/openapi.json").json()
+    assert "/v1/generate_character" in spec["paths"]
+    assert c.get("/v1/quota").json()["tetto"] > 0
+    assert c.post("/v1/generate_character", json={"descrizione": "x"}).status_code == 422

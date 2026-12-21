@@ -1,0 +1,109 @@
+"""GPverse Graphics Service — server MCP.
+
+Avvio (stdio, per Claude Code / Claude Desktop):
+    python -m mcp_server.server
+Configurazione (.mcp.json del progetto che usa il servizio):
+    {"mcpServers": {"gpverse-graphics": {"command": "python", "args": ["-m", "mcp_server.server"],
+                                          "cwd": "/percorso/gpverse-engine"}}}
+Per un server remoto: python -m mcp_server.server --http --porta 8765  (Streamable HTTP su /mcp)
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from mcp.server.mcpserver import MCPServer  # noqa: E402
+from mcp.server.mcpserver.utilities.types import Image as ImmagineMCP  # noqa: E402
+
+from service import NOME, NOVITA, VERSIONE  # noqa: E402
+from service.character import generate_character as _genera_personaggio, stima_neuroni  # noqa: E402
+from service.models import RichiestaPersonaggio  # noqa: E402
+from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
+
+mcp = MCPServer(
+    name="gpverse-graphics",
+    title=NOME,
+    version=VERSIONE,
+    instructions=(
+        "Servizio grafico GPverse. Quando un progetto ha bisogno di grafica (personaggi, sprite, sfondi, UI), "
+        "chiedila a questi tool invece di disegnarla con forme geometriche nel codice. Ogni tool salva i file e "
+        "restituisce percorsi, metadati JSON e un'anteprima. Il servizio usa solo la quota gratuita e si ferma quando finisce."
+    ),
+)
+
+
+@mcp.tool(description=(
+    "Genera un personaggio per un gioco da una descrizione libera (italiano o inglese) con un modello di immagini vero "
+    "(niente figure geometriche). Restituisce il foglio sprite PNG (righe = angolazioni, colonne = fotogrammi), il JSON "
+    "con celle/ancora/fps, il riferimento a figura intera, un ritratto, l'anteprima PNG e GIF. Stesso stile+palette+seed = "
+    "stessa famiglia grafica. Costa circa 300-700 neuroni della quota gratuita giornaliera."
+))
+def generate_character(
+    descrizione: str,
+    stile: str = "cartoon",
+    angolazioni: int = 4,
+    fotogrammi: int = 4,
+    animazione: str = "camminata",
+    palette: list[str] | None = None,
+    seed: int | None = None,
+    riferimento_stile: str | None = None,
+    cella: int = 128,
+) -> list:
+    """descrizione: es. 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10'.
+    stile: cartoon | semirealistico | pixel | anime | fumetto | dipinto | chibi | testo libero.
+    angolazioni: 1, 2, 4 o 8. fotogrammi: 1-8. animazione: fermo | camminata | corsa | salto | attacco | tiro | esultanza.
+    palette: colori #rrggbb. seed: per riprodurre. riferimento_stile: immagine di stile (percorso, URL, data URL). cella: lato in px."""
+    try:
+        req = RichiestaPersonaggio(descrizione=descrizione, stile=stile, angolazioni=angolazioni, fotogrammi=fotogrammi, animazione=animazione,
+                                   palette=palette, seed=seed, riferimento_stile=riferimento_stile, cella=cella)
+        r = generate_character_impl(req)
+    except (QuotaEsaurita, PianoNonGratuito) as e:
+        return [f"STOP — {e}"]
+    except Exception as e:  # errori leggibili per l'AI che chiama
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    m = r.metadati
+    riassunto = {
+        "sprite_sheet": r.sprite_sheet.percorso, "json": r.json_dati.percorso, "anteprima": r.anteprima.percorso, "anteprima_gif": r.anteprima_gif.percorso,
+        "riferimento": r.riferimento.percorso, "ritratto": r.ritratto.percorso,
+        "foglio": m["foglio"], "animazione": m["animazione"], "seed": m["seed"], "stile": m["stile"], "palette": [p["colore"] for p in m["palette"]],
+        "neuroni_usati": m["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"],
+    }
+    import json
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1), ImmagineMCP(path=r.anteprima.percorso)]
+
+
+def generate_character_impl(req: RichiestaPersonaggio):
+    return _genera_personaggio(req)
+
+
+@mcp.tool(description="Quanta quota gratuita resta oggi (neuroni Cloudflare), quando si azzera e quanto costerebbe un personaggio con i parametri indicati.")
+def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
+    s = REGISTRO.stato()
+    try:
+        s["stima_personaggio"] = stima_neuroni(RichiestaPersonaggio(descrizione="stima", angolazioni=angolazioni, fotogrammi=fotogrammi))
+    except Exception:
+        pass
+    return s
+
+
+@mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
+def service_info() -> dict:
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "quota_status", "service_info"]}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=f"{NOME} {VERSIONE} — server MCP")
+    ap.add_argument("--http", action="store_true", help="Streamable HTTP invece di stdio")
+    ap.add_argument("--porta", type=int, default=8765)
+    a = ap.parse_args()
+    if a.http:
+        mcp.run("streamable-http", host="0.0.0.0", port=a.porta)
+    else:
+        mcp.run("stdio")
+
+
+if __name__ == "__main__":
+    main()

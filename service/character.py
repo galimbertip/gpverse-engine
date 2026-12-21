@@ -1,0 +1,192 @@
+"""generate_character — dal testo a un foglio sprite di un personaggio vero (non geometrico).
+
+Passi:
+ 1. descrizione → inglese visivo (piccolo modello di testo; ripiego a dizionario)
+ 2. immagine di RIFERIMENTO del personaggio intero (FLUX.2 klein 4B)
+ 3. per ogni angolazione: una riga di pose generata usando il riferimento come immagine 0
+    (stesso volto, capelli, divisa), le viste destre sono specchiate da quelle sinistre
+ 4. scontorno, separazione dei fotogrammi, stessa scala e piedi sulla stessa linea
+ 5. foglio PNG + JSON, riferimento, ritratto, anteprima PNG e GIF, grezzi del modello, ricetta
+"""
+from __future__ import annotations
+
+import base64
+import io
+import json
+import math
+import random
+import re
+import time
+from datetime import datetime
+from pathlib import Path
+
+import httpx
+from PIL import Image, ImageOps
+
+from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
+from .config import CONFIG
+from .imaging import anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
+from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
+from .prompts import ANIMAZIONI, SISTEMA_TRADUZIONE, VISTE, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
+
+RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
+RIGA_H = 512                       # altezza di una riga di pose
+FOTO_PER_CHIAMATA = 6              # oltre, la riga si divide in due chiamate
+
+
+def _slug(s: str, n: int = 32) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower())[:n].strip("-") or "personaggio"
+
+
+def _carica_immagine(src: str) -> Image.Image:
+    if src.startswith("data:image"):
+        return Image.open(io.BytesIO(base64.b64decode(src.split(",", 1)[1]))).convert("RGB")
+    if src.startswith("http"):
+        r = httpx.get(src, timeout=30, follow_redirects=True); r.raise_for_status()
+        return Image.open(io.BytesIO(r.content)).convert("RGB")
+    return Image.open(Path(src).expanduser()).convert("RGB")
+
+
+def _su_bianco(img: Image.Image) -> Image.Image:
+    bg = Image.new("RGB", img.size, (255, 255, 255))
+    bg.paste(img, mask=img.getchannel("A") if img.mode == "RGBA" else None)
+    return bg
+
+
+def _riga_w(n: int) -> int:
+    return max(512, min(1536, n * 256)) // 16 * 16
+
+
+def stima_neuroni(r: RichiestaPersonaggio) -> float:
+    uniche = [v for v in VISTE[r.angolazioni] if v[2] is None]
+    chiamate_riga = math.ceil(r.fotogrammi / FOTO_PER_CHIAMATA)
+    per_riga = r.fotogrammi / chiamate_riga
+    refs = [(375, 500)] + ([(500, 500)] if r.riferimento_stile else [])
+    tot = costo_testo(len(SISTEMA_TRADUZIONE) + len(r.descrizione), 200)
+    tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
+    tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
+    return round(tot, 1)
+
+
+def _salva(img: Image.Image, p: Path, **kw) -> FileAsset:
+    img.save(p, **kw)
+    return FileAsset(percorso=str(p), url=f"/output/{p.parent.name}/{p.name}", larghezza=img.width, altezza=img.height, byte=p.stat().st_size)
+
+
+def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path | None = None) -> RisultatoPersonaggio:
+    if fornitore is None:
+        from .providers import CloudflareWorkersAI
+        fornitore = CloudflareWorkersAI()
+    t0 = time.time()
+    seed = req.seed if req.seed is not None else random.randint(1, 2**31 - 2)
+
+    # il lavoro si fa solo se la quota basta per TUTTO (niente fogli a metà)
+    stima = stima_neuroni(req)
+    st = REGISTRO.stato()
+    if st["neuroni_rimasti"] < stima:
+        raise QuotaEsaurita(f"Questo personaggio richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f} su {st['tetto']:.0f}. "
+                            f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}) o chiedi meno angolazioni/fotogrammi.")
+
+    job = f"{datetime.now():%Y%m%d-%H%M%S}_{_slug(req.descrizione)}_{seed}"
+    out = (cartella or CONFIG.cartella_output) / job
+    grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
+    neuroni, log = 0.0, []
+
+    # 1. descrizione in inglese visivo
+    try:
+        descr_en = fornitore.testo(SISTEMA_TRADUZIONE, req.descrizione, 200)
+        descr_en = descr_en.splitlines()[0].strip().strip('"') if descr_en else ""
+        if len(descr_en) < 8:
+            raise ValueError("traduzione vuota")
+        log.append("descrizione tradotta dal modello di testo")
+    except QuotaEsaurita:
+        raise
+    except Exception as e:  # il modello di testo non è indispensabile
+        descr_en = ripiego_traduzione(req.descrizione)
+        log.append(f"traduzione di ripiego ({type(e).__name__})")
+
+    stile_ref = _carica_immagine(req.riferimento_stile) if req.riferimento_stile else None
+
+    # 2. riferimento
+    p_rif = prompt_riferimento(descr_en, req.stile, req.palette)
+    if stile_ref is not None:
+        p_rif = "Use the art style of image 0. " + p_rif
+    g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
+    neuroni += g.neuroni
+    g.immagine.save(grezzi / "riferimento.jpg", quality=92)
+    rif_rgba, metodo_sc = scontorna(g.immagine)
+    rif_rgba = ritaglia(rif_rgba, 0.02)
+
+    # 3. righe di pose
+    righe_per_vista, metodi_sep, prompts_righe = {}, {}, {}
+    refs_modello = [_su_bianco(rif_rgba)] + ([stile_ref] if stile_ref is not None else [])
+    for nome, testo_vista, specchio in VISTE[req.angolazioni]:
+        if specchio:
+            continue
+        frames = []
+        chiamate = math.ceil(req.fotogrammi / FOTO_PER_CHIAMATA)
+        resto = req.fotogrammi
+        for c in range(chiamate):
+            n = math.ceil(resto / (chiamate - c)); resto -= n
+            if req.fotogrammi == 1:
+                n = 1
+            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None)
+            if n == 1:
+                p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
+            gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_modello)
+            neuroni += gr.neuroni
+            gr.immagine.save(grezzi / f"riga_{nome}_{c}.jpg", quality=92)
+            riga_rgba, _ = scontorna(gr.immagine)
+            fs, metodo = separa_fotogrammi(riga_rgba, n)
+            frames += fs
+            metodi_sep[nome] = metodo
+            prompts_righe[nome] = p
+        righe_per_vista[nome] = frames
+    for nome, _, specchio in VISTE[req.angolazioni]:
+        if specchio:
+            righe_per_vista[nome] = [ImageOps.mirror(f) for f in righe_per_vista[specchio]]
+    ordine = [v[0] for v in VISTE[req.angolazioni]]
+    righe = [righe_per_vista[n] for n in ordine]
+
+    # 4. foglio
+    cella = (req.cella, req.cella)
+    foglio, info = componi_foglio(righe, cella)
+    pixel = req.stile.strip().lower() == "pixel"
+    if pixel:
+        foglio = pixel_art(foglio, foglio.height, req.palette)
+    pal = palette(rif_rgba, 8)
+    fps = {"fermo": 4, "camminata": 8, "corsa": 12, "salto": 8, "attacco": 10, "tiro": 10, "esultanza": 8}.get(req.animazione, 8)
+
+    # 5. file
+    files = {}
+    files["sprite_sheet"] = _salva(foglio, out / "sprite_sheet.png")
+    files["riferimento"] = _salva(rif_rgba, out / "riferimento.png")
+    ritr = rif_rgba.crop((0, 0, rif_rgba.width, int(rif_rgba.height * 0.42)))
+    files["ritratto"] = _salva(ritaglia(ritr, 0.03), out / "ritratto.png")
+    files["anteprima"] = _salva(anteprima(rif_rgba, foglio, f"{NOME} {VERSIONE} · seed {seed}"), out / "anteprima.png")
+    gif = gif_animata(foglio, cella, req.fotogrammi, len(righe), fps, scala=2 if req.cella <= 96 else 1)
+    gif_p = out / "anteprima.gif"
+    gif[0].save(gif_p, save_all=True, append_images=gif[1:], duration=int(1000 / fps), loop=0, disposal=2)
+    files["anteprima_gif"] = FileAsset(percorso=str(gif_p), url=f"/output/{job}/anteprima.gif", larghezza=gif[0].width, altezza=gif[0].height, byte=gif_p.stat().st_size)
+
+    st = REGISTRO.stato()
+    meta = {
+        "servizio": NOME, "versione": VERSIONE, "firma": FIRMA, "firma_codificata": FIRMA_CODIFICATA,
+        "tipo": "personaggio", "id": job, "creato": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "descrizione": req.descrizione, "descrizione_modello": descr_en,
+        "stile": req.stile, "stile_prompt": stile_testo(req.stile), "palette_richiesta": req.palette, "palette": pal, "seed": seed,
+        "riferimento_stile": bool(req.riferimento_stile),
+        "foglio": {"larghezza": foglio.width, "altezza": foglio.height, "cella": {"w": cella[0], "h": cella[1]}, "colonne": req.fotogrammi, "righe": len(righe),
+                   "ancora": info["ancora"], "scala": info["scala"]},
+        "animazione": {"nome": req.animazione, "fotogrammi": req.fotogrammi, "fps": fps, "ciclo": req.animazione in ("fermo", "camminata", "corsa", "esultanza")},
+        "angolazioni": [{"nome": n, "riga": i, "specchiata_da": s} for i, (n, _, s) in enumerate(VISTE[req.angolazioni])],
+        "fotogrammi": [{"angolazione": ordine[r], "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r in range(len(righe)) for f in range(len(righe[r]))],
+        "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": g.modello, "prompt_riferimento": p_rif, "prompt_righe": prompts_righe,
+                        "scontorno": metodo_sc, "separazione_fotogrammi": metodi_sep, "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
+    }
+    jp = out / "sprite_sheet.json"
+    jp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+    files["json_dati"] = FileAsset(percorso=str(jp), url=f"/output/{job}/sprite_sheet.json", larghezza=foglio.width, altezza=foglio.height, byte=jp.stat().st_size)
+    (out / "ricetta.json").write_text(json.dumps({"tool": "generate_character", **req.model_dump(), "seed": seed}, indent=1, ensure_ascii=False), encoding="utf-8")
+    return RisultatoPersonaggio(id=job, metadati=meta, quota=st, **files)

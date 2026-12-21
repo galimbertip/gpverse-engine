@@ -1,0 +1,12 @@
+# Storia delle versioni — GPverse Engine / GPverse Graphics Service
+
+Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
+
+## V.0.3.0 — GPverse Graphics Service (in sviluppo) · 2026-12-21
+Ripartenza da zero sul ramo `graphics-service`: l'Atelier (app per umani) è archiviato nei rami `main` (V.0.1.0) e `v0.2.0`.
+- Servizio headless con tre ingressi: **server MCP** (`mcp_server/`), **API REST** FastAPI con OpenAPI (`api/`), **CLI** (`python -m service.cli`)
+- Tool **generate_character**: descrizione → riferimento a figura intera → righe di pose per ogni angolazione (con il riferimento come immagine guida) → scontorno → foglio sprite PNG + JSON (celle, ancora dei piedi, fps, angolazioni), ritratto, anteprima PNG e GIF, grezzi del modello, ricetta riproducibile
+- Modello immagini: **FLUX.2 klein 4B** su Cloudflare Workers AI (licenza Apache 2.0), traduzione della descrizione con un piccolo modello di testo
+- Coerenza: preset di stile, palette, seed, immagine di riferimento di stile
+- **Spesa zero**: stima dei neuroni prima di ogni lavoro, tetto giornaliero 9.000/10.000, stop con messaggio chiaro se Cloudflare segnala quota esaurita o piano a pagamento; nessun ripiego su fornitori a pagamento
+- Test: `tests/test_offline.py` (9, senza rete), `tests/test_accettazione.py` (calciatore, con il modello vero)

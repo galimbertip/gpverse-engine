@@ -1,0 +1,92 @@
+"""Costruzione dei prompt: stili coerenti, viste, animazioni, traduzione della descrizione."""
+from __future__ import annotations
+
+import re
+
+# Preset di stile: lo STESSO testo per tutte le richieste con lo stesso stile → famiglia grafica coerente
+STILI = {
+    "cartoon": "2D game character art, clean bold dark outlines, flat cel shading with two tones, vibrant saturated colors, slightly stylized proportions, polished mobile game look",
+    "semirealistico": "semi-realistic game character art, sports video game style, detailed anatomy and clothing folds, soft studio lighting, crisp edges",
+    "pixel": "pixel art game sprite, 16-bit SNES era style, crisp hard pixels, limited palette, no anti-aliasing",
+    "anime": "anime style game character, clean lineart, cel shading, expressive face",
+    "fumetto": "comic book style character, bold ink lines, flat colors, subtle halftone shading",
+    "dipinto": "hand-painted storybook illustration style, soft gouache textures, warm light",
+    "chibi": "chibi game character, big head small body (2.5 heads tall), cute, clean outlines, flat colors",
+}
+STILE_PREDEFINITO = "cartoon"
+
+# viste: (nome, testo per il modello, specchiata_di)
+VISTE = {
+    1: [("fronte", "front view, facing the viewer", None)],
+    2: [("fronte", "front view, facing the viewer", None), ("retro", "back view, seen from behind", None)],
+    4: [("fronte", "front view, facing the viewer", None), ("sinistra", "side view, full profile facing left", None),
+        ("destra", None, "sinistra"), ("retro", "back view, seen from behind", None)],
+    8: [("fronte", "front view, facing the viewer", None), ("fronte_sinistra", "three-quarter view, body turned toward the left", None),
+        ("fronte_destra", None, "fronte_sinistra"), ("sinistra", "side view, full profile facing left", None),
+        ("destra", None, "sinistra"), ("retro_sinistra", "three-quarter back view, turned away toward the left", None),
+        ("retro_destra", None, "retro_sinistra"), ("retro", "back view, seen from behind", None)],
+}
+
+ANIMAZIONI = {
+    "fermo": ("idle breathing animation", "standing relaxed with tiny breathing differences between frames"),
+    "camminata": ("walk cycle", "consecutive phases of a natural walk: contact, passing, opposite contact, opposite passing"),
+    "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
+    "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
+    "attacco": ("attack animation", "wind-up, strike, follow-through, recovery"),
+    "tiro": ("kicking a soccer ball animation", "run-up, plant foot, kick with the leg swinging through, follow-through"),
+    "esultanza": ("celebration animation", "arms raised in joy, jumping, fist pump"),
+}
+
+SFONDO = "isolated on a plain pure white background, no floor, no shadow, no text, no watermark, no frame"
+
+
+def palette_testo(palette: list[str] | None) -> str:
+    return f"strict color palette: {', '.join(palette)}" if palette else ""
+
+
+def stile_testo(stile: str | None) -> str:
+    s = (stile or STILE_PREDEFINITO).strip()
+    return STILI.get(s.lower(), s)  # stile libero accettato così com'è
+
+
+def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None) -> str:
+    return ", ".join(x for x in [
+        f"Full body character design of {descr_en}",
+        "standing in a neutral pose, front view, entire figure visible from head to shoes, centered",
+        stile_testo(stile), palette_testo(palette), SFONDO,
+    ] if x)
+
+
+def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, fotogrammi: int, con_stile_ref: bool) -> str:
+    nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
+    return " ".join(x for x in [
+        f"Game sprite sheet: the exact same character as in image 0 ({descr_en}), same face, hair, outfit, colors and proportions.",
+        f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
+        f"Frames are {fasi}.",
+        f"Every frame: {vista}.",
+        "In the art style of image 1." if con_stile_ref else "",
+        stile_testo(stile) + ".", palette_testo(palette), SFONDO + ".",
+    ] if x)
+
+
+SISTEMA_TRADUZIONE = (
+    "You turn a character description written in Italian into a short English visual description for an image generator. "
+    "Keep EVERY concrete visual detail: sex, height and build, skin tone, hair style and color, facial hair, clothing and colors, "
+    "patterns such as vertical stripes, shirt numbers, accessories, role (e.g. soccer player). Do not invent new details. "
+    "Answer with the description only, one line, no quotes, no preface."
+)
+
+_IT_EN = {  # ripiego senza modello di testo: le parole più comuni
+    "calciatore": "soccer player", "calciatrice": "female soccer player", "alto": "tall", "alta": "tall", "magro": "slim", "magra": "slim",
+    "robusto": "stocky", "pelle olivastra": "olive skin", "pelle chiara": "fair skin", "pelle scura": "dark skin", "capelli ricci": "curly hair",
+    "capelli lisci": "straight hair", "capelli corti": "short hair", "capelli lunghi": "long hair", "neri": "black", "biondi": "blond", "castani": "brown",
+    "barba": "beard", "baffi": "mustache", "maglia a strisce bianconere": "black and white vertical striped jersey", "numero": "number",
+    "pantaloncini": "shorts", "calzettoni": "socks", "scarpe": "shoes", "maglia": "jersey", "bianca": "white", "rossa": "red", "blu": "blue",
+}
+
+
+def ripiego_traduzione(descr: str) -> str:
+    out = descr.lower()
+    for it, en in sorted(_IT_EN.items(), key=lambda kv: -len(kv[0])):
+        out = re.sub(rf"\b{re.escape(it)}\b", en, out)
+    return out

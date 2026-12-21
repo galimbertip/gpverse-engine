@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>GPverse Graphics Service — test</title>
+<style>body{font:14px system-ui;margin:20px;background:#15141d;color:#eee}textarea{width:100%;height:60px}img{max-width:100%;background:#333;margin-top:10px}pre{background:#222;padding:8px;overflow:auto;max-height:300px}</style></head>
+<body>
+<!-- Pagina di prova minima: chiama l'API e mostra il risultato. Non è il prodotto. -->
+<h3>GPverse Graphics Service · prova di generate_character</h3>
+<textarea id="d">calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10</textarea>
+<p><button id="go">Genera</button> <span id="q"></span></p>
+<div id="out"></div>
+<script>
+const q = () => fetch('/v1/quota').then(r => r.json()).then(s => document.querySelector('#q').textContent = `quota: ${s.neuroni_usati}/${s.tetto} neuroni oggi · personaggio ~${s.stima_personaggio}`);
+q();
+document.querySelector('#go').onclick = async () => {
+  const out = document.querySelector('#out'); out.textContent = 'genero…';
+  const r = await fetch('/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ descrizione: document.querySelector('#d').value }) });
+  const j = await r.json();
+  out.innerHTML = r.ok ? `<img src="${j.anteprima.url}"><img src="${j.anteprima_gif.url}"><pre>${JSON.stringify(j.metadati, null, 1)}</pre>` : `<pre>${JSON.stringify(j, null, 1)}</pre>`;
+  q();
+};
+</script></body></html>

@@ -1,0 +1,24 @@
+"""GPverse Graphics Service (Asset Factory).
+
+Servizio grafico headless: riceve descrizioni e parametri (da Claude via MCP, da altri
+programmi via REST o da terminale) e restituisce asset pronti: file, metadati JSON e anteprima.
+"""
+import base64
+
+NOME = "GPverse Graphics Service"
+VERSIONE = "V.0.3.0"
+STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
+
+# Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
+FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
+FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
+
+NOVITA = {
+    "V.0.3.0": [
+        "Ripartenza da zero: servizio headless (MCP, REST, CLI) al posto dell'app Atelier",
+        "generate_character: personaggio da descrizione con modello di immagini FLUX.2 klein 4B (Cloudflare Workers AI, piano gratuito)",
+        "Sprite sheet PNG + JSON (fotogrammi, angolazioni, ancora dei piedi, fps), ritratto/riferimento, anteprima PNG e GIF animata",
+        "Coerenza di stile: preset di stile, palette, seed, immagine di riferimento",
+        "Tetto di spesa zero: contatore dei neuroni con blocco prima della quota gratuita, nessun ripiego a pagamento",
+    ],
+}
