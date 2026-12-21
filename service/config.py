@@ -9,8 +9,10 @@ RADICE = Path(__file__).resolve().parent.parent
 
 
 def _carica_env() -> None:
-    f = RADICE / ".env"
-    if not f.exists():
+    """Credenziali SOLO da variabili d'ambiente (hosting) o da un file personale FUORI dal repository:
+    ~/.config/gpverse/cloudflare.env (permessi 600). Nessun file di credenziali dentro il progetto."""
+    f = Path(os.getenv("GPVERSE_CREDENZIALI", str(Path.home() / ".config" / "gpverse" / "cloudflare.env")))
+    if not f.exists() or RADICE in f.resolve().parents:
         return
     for riga in f.read_text(encoding="utf-8").splitlines():
         riga = riga.strip()

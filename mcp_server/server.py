@@ -39,7 +39,7 @@ mcp = MCPServer(
     "Genera un personaggio per un gioco da una descrizione libera (italiano o inglese) con un modello di immagini vero "
     "(niente figure geometriche). Restituisce il foglio sprite PNG (righe = angolazioni, colonne = fotogrammi), il JSON "
     "con celle/ancora/fps, il riferimento a figura intera, un ritratto, l'anteprima PNG e GIF. Stesso stile+palette+seed = "
-    "stessa famiglia grafica. Costa circa 300-700 neuroni della quota gratuita giornaliera."
+    "stessa famiglia grafica. Usa neuroni della quota gratuita giornaliera (costo stimato dal tool quota_status)."
 ))
 def generate_character(
     descrizione: str,

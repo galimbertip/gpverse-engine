@@ -4,3 +4,5 @@ output/*
 __pycache__/
 .pytest_cache/
 *.pyc
+prova/prova_calciatore_*.png
+prova/prova_risposta_*.json

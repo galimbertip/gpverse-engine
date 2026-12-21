@@ -12,7 +12,11 @@ terminale ─────────CLI───┘          └──▶ outpu
 ## Configurazione
 ```bash
 pip install -r requirements.txt          # facoltativo: pip install "rembg[cpu]" per lo scontorno AI
-cp .env.example .env                     # inserisci CF_ACCOUNT_ID e CF_API_TOKEN (token con solo il permesso "Workers AI")
+```
+Credenziali (mai nel repository): variabili d'ambiente `CF_ACCOUNT_ID` e `CF_API_TOKEN` impostate dall'hosting
+come segreti, oppure in locale il file personale `~/.config/gpverse/cloudflare.env` (permessi 600), fuori dal progetto.
+Prova minima con una sola immagine: `prova/LEGGIMI.md`.
+```
 ```
 **Costo zero**: l'account Cloudflare deve restare sul piano **Workers Free**. Il servizio stima i neuroni prima di
 ogni lavoro, non supera 9.000 al giorno (la quota gratuita è 10.000, azzerata alle 00:00 UTC) e, se Cloudflare
@@ -42,7 +46,7 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 | `animazione` | `fermo` · `camminata` · `corsa` · `salto` · `attacco` · `tiro` · `esultanza` |
 | `palette`, `seed`, `riferimento_stile`, `cella` | coerenza tra asset: stessi valori = stessa famiglia grafica |
 
-Costo indicativo: ~450 neuroni per 4 angolazioni × 4 fotogrammi (circa 20 personaggi al giorno gratis).
+Costo: stima teorica dal listino Cloudflare (neuroni per tessera 512×512), **non ancora verificata**: si misura con la prova minima.
 
 ## Test
 ```bash
