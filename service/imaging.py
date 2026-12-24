@@ -519,14 +519,37 @@ def altezza_terreno(liv: Image.Image) -> int:
     return int(np.percentile(alto, 25))
 
 
-def alza(liv: Image.Image, dy: int) -> Image.Image:
-    """Sposta in su di dy pixel (senza tagliare la cima) e prolunga in basso l'ultima riga, così non resta un vuoto."""
+def alza(liv: Image.Image, dy: int) -> tuple[Image.Image, int]:
+    """Porta la base della figura a dy pixel dal fondo (senza tagliare la cima) e prolunga in basso l'ultima riga, così non resta
+    un vuoto. Se il modello ha disegnato la figura sospesa, la fa scendere. Restituisce anche lo spostamento (negativo = scesa)."""
     a = np.asarray(liv.convert("RGBA"))
+    H = a.shape[0]
+    pieno = a[..., 3] > 200
     righe = np.flatnonzero((a[..., 3] > 40).any(1))
-    dy = min(dy, int(righe[0])) if len(righe) else 0
-    if dy <= 0:
-        return liv
-    return Image.fromarray(np.concatenate([a[dy:], np.repeat(a[-1:], dy, axis=0)]), "RGBA")
+    larghe = np.flatnonzero(pieno.sum(1) >= 0.3 * max(1, pieno.any(0).sum()))
+    if not len(righe) or not len(larghe):
+        return liv, 0
+    base = int(larghe[-1]) + 1                  # la prima riga vuota (o quasi) sotto la figura
+    su = min(dy - (H - base), int(righe[0]))
+    corpo = a[max(0, su):base]
+    if su < 0:
+        corpo = np.concatenate([np.zeros((-su, *a.shape[1:]), np.uint8), corpo])
+    manca = H - corpo.shape[0]
+    return Image.fromarray(np.concatenate([corpo, np.repeat(corpo[-1:], manca, axis=0)]), "RGBA"), su
+
+
+def togli_margini(liv: Image.Image, quota: float = 0.25) -> tuple[Image.Image, int]:
+    """Se la figura è isolata al centro, toglie ai lati le colonne vuote o quasi (più basse di `quota` × la mediana), così le copie
+    affiancate si toccano. Restituisce anche i pixel tolti; non scende sotto metà larghezza."""
+    alt = (np.asarray(liv.convert("RGBA"))[..., 3] > 40).sum(0)
+    if not alt.any():
+        return liv, 0
+    alte = np.flatnonzero(alt >= quota * np.median(alt[alt > 0]))
+    x0, x1 = int(alte[0]), int(alte[-1]) + 1
+    tolti = liv.width - (x1 - x0)
+    if tolti < liv.width * 0.02 or x1 - x0 < liv.width * 0.5:
+        return liv, 0
+    return liv.crop((x0, 0, x1, liv.height)), tolti
 
 
 def togli_cielo(liv: Image.Image, lontano: Image.Image, tolleranza: float = 34, stacco: int = 4) -> tuple[Image.Image, float]:
@@ -612,5 +635,10 @@ def gif_parallasse(livelli: list[Image.Image], fattori: list[float], fotogrammi:
     out = []
     for i in range(fotogrammi):
         v = componi_parallasse(piccoli, fattori, lw * i / fotogrammi, piccoli[0].width)
-        out.append(v.convert("RGB").convert("P", palette=Image.ADAPTIVE, colors=255))
-    return out
+        out.append(v.convert("RGB"))
+    # una sola tavolozza per tutti i fotogrammi, con retino: senza, il cielo sfumato diventava a blocchi e tremava
+    campione = Image.new("RGB", (out[0].width, out[0].height * 4))
+    for k in range(4):
+        campione.paste(out[k * fotogrammi // 4], (0, k * out[0].height))
+    tavolozza = campione.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
+    return [v.quantize(palette=tavolozza, dither=Image.Dither.FLOYDSTEINBERG) for v in out]

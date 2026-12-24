@@ -20,7 +20,7 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, togli_cielo,
+from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, togli_cielo, togli_margini,
                       ridimensiona_ciclico, scontorna)
 from .models import FileAsset, RichiestaSfondo, RisultatoSfondo
 from .prompts import (CHIAVI, SISTEMA_PIANI, SISTEMA_TRADUZIONE_SCENA, chiave_sfondo, prompt_livello, prompt_scena, prompt_tile,
@@ -31,6 +31,7 @@ TILE_GEN = 512                     # una sola tessera 512×512: costa il minimo
 
 CIELO_MAX = 0.12                   # oltre questa quota di cielo il livello vicino viene rifatto o ripulito
 MEDIO_MIN = 0.25                   # sotto questa altezza (quota dell'immagine) il livello medio viene rifatto
+VICINO_MAX = 0.33                  # sopra questa altezza gli oggetti in primo piano coprono la vista: viene rifatto
 
 
 def _al16(x: int) -> int:
@@ -180,21 +181,29 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
             if ruolo == "vicino":
                 pulito, quota = togli_cielo(liv, lontano_ref)
                 info_cielo = {"cielo_trovato": round(quota, 3), "rifatto": False}
-                if quota > CIELO_MAX:
+                alt = altezza_figura(pulito, 90) / h
+                info_alt = {"altezza": round(alt, 2), "rifatto": False}
+                if quota > CIELO_MAX or alt > VICINO_MAX:
                     try:
                         g2 = fornitore.genera(p, w, h, seed + 70, refs or None)
                         neuroni += g2.neuroni
                         g2.immagine.save(grezzi / f"livello_{i}_{ruolo}_rifatto.jpg", quality=92)
                         liv2, met2 = ritaglia_livello(g2.immagine)
                         pul2, quota2 = togli_cielo(liv2, lontano_ref)
-                        if quota2 < quota:
+                        alt2 = altezza_figura(pul2, 90) / h
+                        # difetti rimasti (cielo, altezza): tengo il secondo solo se è davvero meglio del primo
+                        if (max(0, quota2 - CIELO_MAX) + max(0, alt2 - VICINO_MAX) < max(0, quota - CIELO_MAX) + max(0, alt - VICINO_MAX)) and alt2 > 0.03:
                             pulito, quota, metodo, liv = pul2, quota2, met2, liv2
                             info_cielo.update(rifatto=True, cielo_dopo=round(quota2, 3))
+                            info_alt.update(rifatto=True, altezza_dopo=round(alt2, 2))
                     except Exception as e:      # quota finita o errore: tengo il primo, ripulito
                         log.append(f"livello vicino non rifatto ({type(e).__name__})")
                 if quota > CIELO_MAX:
                     liv = pulito
                     info_cielo["cielo_tolto"] = True
+            margini = 0
+            if ruolo == "medio":
+                liv, margini = togli_margini(liv)
             # punto di ripetizione scelto dove inizio e fine si somigliano: niente sovrapposizioni "fantasma"
             liv, ripetizione = rendi_ripetibile(liv, o * 2)
             if pixel:
@@ -202,15 +211,13 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
             livelli.append(liv)
             info_liv.append({"indice": i, "ruolo": ruolo, "file": f"livello_{i}_{ruolo}.png", "larghezza_ciclo": liv.width, "altezza": liv.height,
                              "fattore_parallasse": fattori[i], "trasparente": ruolo != "lontano", "scontorno": metodo,
-                             "ripetizione": ripetizione, **({"controllo_cielo": info_cielo} if info_cielo else {}),
+                             "ripetizione": ripetizione, **({"margini_tolti": margini} if margini else {}), **({"controllo_cielo": info_cielo} if info_cielo else {}),
                              **({"controllo_altezza": info_alt} if info_alt else {})})
         if ruoli[-1] == "vicino":       # i livelli di mezzo poggiano sul bordo del terreno in primo piano, non dietro
             suolo = min(altezza_terreno(livelli[-1]), round(h * 0.3))
             for i, ruolo in enumerate(ruoli):
                 if ruolo in ("medio", "lontano_medio"):
-                    prima = altezza_figura(livelli[i])
-                    livelli[i] = alza(livelli[i], round(suolo * 0.9))
-                    info_liv[i]["alzato_di"] = altezza_figura(livelli[i]) - prima
+                    livelli[i], info_liv[i]["alzato_di"] = alza(livelli[i], round(suolo * 0.9))
         for i, (liv, x) in enumerate(zip(livelli, info_liv)):
             files[f"livello_{i}"] = _salva(liv, out / x["file"])
         vista = componi_parallasse(livelli, fattori, 0, livelli[0].width)

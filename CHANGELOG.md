@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.5.3 — 2026-12-24
+- Livello medio: chiesto come fila continua tagliata dai bordi, senza fasci di luce; i lati vuoti vengono tolti (`margini_tolti`) e la base poggia sempre sul terreno, anche se il modello la disegna sospesa
+- Livello vicino: solo oggetti bassi e distanziati, niente porte, panchine, tettoie o schermi; se è più alto del 33% dell'immagine viene rifatto una volta (`controllo_altezza`)
+- Anteprima animata: una sola tavolozza per tutti i fotogrammi, con retino
+
 ## V.0.5.2 — 2026-12-24
 - Livello medio: richiesta come quella del vicino (ritaglio su fondo pieno, senza il livello lontano come riferimento, da cui copiava le montagne); se è più basso del 25% dell'immagine viene rifatto una volta (`controllo_altezza`)
 - I livelli di mezzo vengono alzati dell'altezza del terreno in primo piano (`alzato_di`), così non restano nascosti

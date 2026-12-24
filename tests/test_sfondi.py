@@ -29,7 +29,7 @@ class FornitoreSfondoFinto:
             fondo = (255, 0, 255) if "magenta" in prompt else (0, 255, 0)
             img = Image.new("RGB", (w, h), fondo); d = ImageDraw.Draw(img)
             for x in range(0, w, 120):
-                d.rectangle((x, h - 180, x + 70, h), fill=(90, 60, 40))
+                d.rectangle((x, h - (130 if "foreground strip" in prompt else 180), x + 70, h), fill=(90, 60, 40))
         else:
             a = np.zeros((h, w, 3), np.uint8)
             a[..., 0] = np.linspace(40, 250, h)[:, None]; a[..., 2] = 180
@@ -191,3 +191,43 @@ def test_spalti_visibili_sopra_il_terreno(tmp_path, reg, alti, rifatto):
     assert (m[-1] == 255).all(), "nessun vuoto sotto"
     scelto = alti[1] if rifatto else alti[0]
     assert (m[:, 100] > 200).sum() == pytest.approx(scelto + x["alzato_di"], abs=3)
+
+
+def test_stadio_isolato_e_sospeso_diventa_continuo_e_poggia():
+    """Come nella prova V.0.5.2: figura al centro, lati vuoti, staccata dal fondo."""
+    from service.imaging import alza, togli_margini
+    a = np.zeros((300, 800, 4), np.uint8); a[100:260, 150:650] = (90, 90, 120, 255); a[245:260, 60:740] = (50, 50, 70, 255)
+    t, tolti = togli_margini(Image.fromarray(a))
+    assert (t.width, tolti) == (500, 300) and (np.array(t)[..., 3] > 0).any(0).all()
+    for dy, su in ((30, -10), (60, 20)):
+        r, fatto = alza(t, dy)
+        m = np.array(r)[..., 3]
+        assert fatto == su and r.size == t.size and (m[-1] == 255).all(), "nessun vuoto sotto"
+        assert int((m[:, 10] > 0).argmax()) == 100 - su
+    pieno = np.zeros((300, 800, 4), np.uint8); pieno[150:] = 255
+    assert togli_margini(Image.fromarray(pieno))[1] == 0
+
+
+@pytest.mark.parametrize("alti,rifatto,chiamate", [([60], False, 3), ([195, 60], True, 4), ([300, 320], False, 4)])
+def test_primo_piano_troppo_alto_viene_rifatto(tmp_path, reg, alti, rifatto, chiamate):
+    class F(FornitoreSfondoFinto):
+        def genera(self, prompt, w, h, seed, riferimenti=None):
+            g = super().genera(prompt, w, h, seed, riferimenti)
+            if "foreground strip" in prompt:
+                y = alti.pop(0); g.immagine = _vicino_con_cielo(w, h, False)
+                ImageDraw.Draw(g.immagine).rectangle((w // 3, h - round(y * h / 512), w * 2 // 3, h), fill=(30, 50, 40))
+            return g
+    f = F()
+    res = generate_background(RichiestaSfondo(descrizione="stadio di notte", seed=1), fornitore=f, cartella=tmp_path)
+    assert len(f.chiamate) == chiamate
+    assert res.metadati["parallasse"]["livelli"][2]["controllo_altezza"]["rifatto"] == rifatto
+
+
+def test_animazione_cielo_sfumato():
+    from service.imaging import gif_parallasse
+    a = np.zeros((300, 640, 3), np.uint8); a[..., 2] = np.linspace(20, 120, 300)[:, None]; a[..., 1] = np.linspace(5, 60, 300)[:, None]
+    rumore = np.random.default_rng(1).integers(0, 255, (100, 640, 4), np.uint8); rumore[..., 3] = 255
+    v = np.zeros((300, 640, 4), np.uint8); v[200:] = rumore
+    g = gif_parallasse([Image.fromarray(a).convert("RGBA"), Image.fromarray(v)], [0.1, 1.0], fotogrammi=4)
+    r = np.asarray(g[2].convert("RGB")).astype(float)[:200].mean(1)
+    assert len(g) == 4 and np.abs(r - a[:200].mean(1)).max() < 12
