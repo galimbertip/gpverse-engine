@@ -3,6 +3,11 @@
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
 
+
+## V.0.3.2 — 2026-12-24
+- Fondo "green screen" (magenta per personaggi verdi) e scontorno a chiave di colore con rimozione dell'alone
+- Separazione dei fotogrammi: taglio nel punto con meno figura, rimozione dei pezzi delle figure vicine
+- Prompt: figure distanziate, passo della camminata evidente anche di fronte e di spalle
 ## V.0.3.1 — 2026-12-24
 - Servizio unico pronto per Render Free: REST, MCP su `/mcp` e pagina di prova `/debug`
 - File restituiti nella risposta (base64, immagini MCP, ZIP temporaneo): il server online non li conserva

@@ -29,7 +29,7 @@ VISTE = {
 
 ANIMAZIONI = {
     "fermo": ("idle breathing animation", "standing relaxed with tiny breathing differences between frames"),
-    "camminata": ("walk cycle", "consecutive phases of a natural walk: contact, passing, opposite contact, opposite passing"),
+    "camminata": ("walk cycle", "consecutive phases of a natural walk: contact, passing, opposite contact, opposite passing; a clearly visible stride in every frame, legs alternating with one knee bent and one leg forward, arms swinging opposite to the legs, even when seen from the front or the back"),
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
     "attacco": ("attack animation", "wind-up, strike, follow-through, recovery"),
@@ -37,7 +37,25 @@ ANIMAZIONI = {
     "esultanza": ("celebration animation", "arms raised in joy, jumping, fist pump"),
 }
 
-SFONDO = "isolated on a plain pure white background, no floor, no shadow, no text, no watermark, no frame, no logos, no brand marks, plain unbranded clothing and shoes"
+# Fondo "green screen": un colore pieno che il personaggio non usa, così lo scontorno toglie TUTTO il fondo
+# (anche quello chiuso tra le gambe) senza toccare bianchi e neri del personaggio.
+CHIAVI = {"verde": ("pure bright green", (0, 255, 0)), "magenta": ("pure bright magenta", (255, 0, 255))}
+_VERDE_NEL_SOGGETTO = re.compile(r"\b(green|verd[eiao]|lime|smeraldo|emerald|olive green|teal)\b", re.I)
+EXTRA = "no floor, no shadow, no text, no watermark, no frame, no logos, no brand marks, plain unbranded clothing and shoes"
+
+
+def scegli_chiave(*testi: str) -> str:
+    """Verde, a meno che il personaggio non contenga verde: allora magenta."""
+    return "magenta" if any(t and _VERDE_NEL_SOGGETTO.search(t) for t in testi) else "verde"
+
+
+def sfondo(chiave: str = "verde") -> str:
+    nome = CHIAVI[chiave][0]
+    return (f"isolated on a flat solid {nome} chroma key background, the exact same {nome} color everywhere including between the legs, "
+            f"no gradient, the character itself contains no {nome.split()[-1]}, {EXTRA}")
+
+
+SFONDO = sfondo("verde")  # compatibilità
 
 
 def palette_testo(palette: list[str] | None) -> str:
@@ -49,23 +67,25 @@ def stile_testo(stile: str | None) -> str:
     return STILI.get(s.lower(), s)  # stile libero accettato così com'è
 
 
-def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None) -> str:
+def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None, chiave: str = "verde") -> str:
     return ", ".join(x for x in [
         f"Full body character design of {descr_en}",
-        "standing in a neutral pose, front view, entire figure visible from head to shoes, centered",
-        stile_testo(stile), palette_testo(palette), SFONDO,
+        "standing in a neutral pose with a small gap between the legs and the arms slightly away from the body, front view, entire figure visible from head to shoes, centered",
+        stile_testo(stile), palette_testo(palette), sfondo(chiave),
     ] if x)
 
 
-def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, fotogrammi: int, con_stile_ref: bool) -> str:
+def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, fotogrammi: int, con_stile_ref: bool,
+                chiave: str = "verde") -> str:
     nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
     return " ".join(x for x in [
         f"Game sprite sheet: the exact same character as in image 0 ({descr_en}), same face, hair, outfit, colors and proportions.",
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
+        "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
         f"Every frame: {vista}.",
         "In the art style of image 1." if con_stile_ref else "",
-        stile_testo(stile) + ".", palette_testo(palette), SFONDO + ".",
+        stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
     ] if x)
 
 

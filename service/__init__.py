@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.3.1"
+VERSIONE = "V.0.3.2"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,11 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.3.2": [
+        "Fondo verde tipo green screen (magenta se il personaggio è verde): sparisce anche il fondo chiuso tra le gambe, i bianchi del personaggio restano",
+        "Fotogrammi separati meglio: taglio dove c'è meno figura e via i pezzi di braccia o piedi delle figure vicine",
+        "Camminata con passo ben visibile anche vista di fronte e di spalle",
+    ],
     "V.0.3.1": [
         "Pronto per stare online gratis su Render: REST, MCP (/mcp) e pagina di prova in un unico servizio",
         "I file tornano dentro la risposta (base64, ZIP e immagini MCP): il server online non li conserva",

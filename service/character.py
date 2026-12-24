@@ -27,7 +27,7 @@ from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, SISTEMA_TRADUZIONE, VISTE, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -48,8 +48,8 @@ def _carica_immagine(src: str) -> Image.Image:
     return Image.open(Path(src).expanduser()).convert("RGB")
 
 
-def _su_bianco(img: Image.Image) -> Image.Image:
-    bg = Image.new("RGB", img.size, (255, 255, 255))
+def _su_fondo(img: Image.Image, colore: tuple[int, int, int]) -> Image.Image:
+    bg = Image.new("RGB", img.size, colore)
     bg.paste(img, mask=img.getchannel("A") if img.mode == "RGBA" else None)
     return bg
 
@@ -109,18 +109,20 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     stile_ref = _carica_immagine(req.riferimento_stile) if req.riferimento_stile else None
 
     # 2. riferimento
-    p_rif = prompt_riferimento(descr_en, req.stile, req.palette)
+    chiave = scegli_chiave(req.descrizione, descr_en)
+    colore_chiave = CHIAVI[chiave][1]
+    p_rif = prompt_riferimento(descr_en, req.stile, req.palette, chiave)
     if stile_ref is not None:
         p_rif = "Use the art style of image 0. " + p_rif
     g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
     neuroni += g.neuroni
     g.immagine.save(grezzi / "riferimento.jpg", quality=92)
-    rif_rgba, metodo_sc = scontorna(g.immagine)
+    rif_rgba, metodo_sc = scontorna(g.immagine, chiave=colore_chiave)
     rif_rgba = ritaglia(rif_rgba, 0.02)
 
     # 3. righe di pose
     righe_per_vista, metodi_sep, prompts_righe = {}, {}, {}
-    refs_modello = [_su_bianco(rif_rgba)] + ([stile_ref] if stile_ref is not None else [])
+    refs_modello = [_su_fondo(rif_rgba, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
     for nome, testo_vista, specchio in VISTE[req.angolazioni]:
         if specchio:
             continue
@@ -131,13 +133,13 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             n = math.ceil(resto / (chiamate - c)); resto -= n
             if req.fotogrammi == 1:
                 n = 1
-            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None)
+            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave)
             if n == 1:
                 p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
             gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_modello)
             neuroni += gr.neuroni
             gr.immagine.save(grezzi / f"riga_{nome}_{c}.jpg", quality=92)
-            riga_rgba, _ = scontorna(gr.immagine)
+            riga_rgba, _ = scontorna(gr.immagine, chiave=colore_chiave)
             fs, metodo = separa_fotogrammi(riga_rgba, n)
             frames += fs
             metodi_sep[nome] = metodo
@@ -183,7 +185,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         "angolazioni": [{"nome": n, "riga": i, "specchiata_da": s} for i, (n, _, s) in enumerate(VISTE[req.angolazioni])],
         "fotogrammi": [{"angolazione": ordine[r], "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r in range(len(righe)) for f in range(len(righe[r]))],
         "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": g.modello, "prompt_riferimento": p_rif, "prompt_righe": prompts_righe,
-                        "scontorno": metodo_sc, "separazione_fotogrammi": metodi_sep, "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
+                        "scontorno": metodo_sc, "fondo": chiave, "separazione_fotogrammi": metodi_sep, "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
     }
     jp = out / "sprite_sheet.json"
     jp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")

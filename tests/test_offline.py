@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import httpx
+import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
@@ -33,7 +34,8 @@ class FornitoreFinto:
 
     def genera(self, prompt, w, h, seed, riferimenti=None):
         self.chiamate.append((prompt, w, h, len(riferimenti or [])))
-        img = Image.new("RGB", (w, h), (255, 255, 255))
+        fondo = (0, 255, 0) if "green chroma" in prompt else (255, 0, 255) if "magenta chroma" in prompt else (255, 255, 255)
+        img = Image.new("RGB", (w, h), fondo)
         d = ImageDraw.Draw(img)
         n = 1 if "Show a single" in prompt or w == 768 else int(prompt.split("Show ")[1].split(" ")[0])
         for i in range(n):
@@ -42,6 +44,7 @@ class FornitoreFinto:
             d.rectangle((cx - 30, 85, cx + 30, 250), fill=(20, 20, 20))
             d.rectangle((cx - 25 + (i * 6) % 20, 250, cx - 5, h - 40), fill=(192, 138, 98))
             d.rectangle((cx + 5, 250, cx + 25 - (i * 6) % 20, h - 40), fill=(192, 138, 98))
+            d.rectangle((cx - 28, h - 46, cx + 28, h - 36), fill=(250, 250, 250))  # "pallone" bianco: chiude il fondo tra le gambe
         return ImmagineGenerata(img, "finto", seed, prompt, w, h, costo_klein4b(w, h, [(375, 500)] * len(riferimenti or [])))
 
 
@@ -147,3 +150,42 @@ def test_rest_openapi_e_quota(monkeypatch, tmp_path):
     assert "/v1/generate_character" in spec["paths"]
     assert c.get("/v1/quota").json()["tetto"] > 0
     assert c.post("/v1/generate_character", json={"descrizione": "x"}).status_code == 503  # senza GPVERSE_CHIAVE la generazione resta spenta
+
+
+def test_fondo_verde_tolto_anche_tra_le_gambe(tmp_path, reg):
+    """Il fondo chiuso tra le gambe deve sparire; i bianchi del personaggio no."""
+    from service.imaging import scontorna
+    img = Image.new("RGB", (200, 300), (0, 255, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((60, 40, 140, 150), fill=(245, 245, 245))        # maglia bianca
+    d.rectangle((60, 150, 85, 270), fill=(20, 20, 20)); d.rectangle((115, 150, 140, 270), fill=(20, 20, 20))
+    d.rectangle((60, 260, 140, 275), fill=(250, 250, 250))       # calzettoni bianchi uniti: fondo chiuso tra le gambe
+    out, metodo = scontorna(img, metodo="colore", chiave=(0, 255, 0))
+    a = np.array(out)
+    assert metodo.startswith("chiave")
+    assert a[200, 100, 3] == 0, "fondo chiuso tra le gambe rimasto"
+    assert a[100, 100, 3] == 255 and a[100, 100, :3].min() > 230, "maglia bianca toccata"
+    assert a[268, 100, 3] == 255, "calzettoni bianchi toccati"
+    assert a[5, 5, 3] == 0
+
+
+def test_chiave_magenta_se_il_personaggio_e_verde():
+    from service.prompts import scegli_chiave
+    assert scegli_chiave("calciatore con maglia verde") == "magenta"
+    assert scegli_chiave("calciatore bianconero", "black and white striped jersey") == "verde"
+
+
+def test_separazione_figure_che_si_toccano():
+    """Braccia che sconfinano nella figura accanto: 4 fotogrammi, nessun pezzo del vicino."""
+    from service.imaging import separa_fotogrammi
+    riga = Image.new("RGBA", (800, 300), (0, 0, 0, 0))
+    d = ImageDraw.Draw(riga)
+    for i in range(4):
+        cx = 100 + i * 200
+        d.rectangle((cx - 40, 20, cx + 40, 280), fill=(30, 30, 30, 255))
+        if i < 3:
+            d.rectangle((cx + 40, 100, cx + 125, 112), fill=(200, 150, 100, 255))  # braccio teso fin dentro lo spazio del vicino
+    fs, metodo = separa_fotogrammi(riga, 4)
+    assert len(fs) == 4
+    larg = [f.width for f in fs]
+    assert max(larg) - min(larg) < 100, larg

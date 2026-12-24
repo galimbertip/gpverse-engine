@@ -22,9 +22,14 @@ def _rembg():
 
 
 # ---- scontorno ------------------------------------------------------------------------------
-def scontorna(img: Image.Image, metodo: str | None = None) -> tuple[Image.Image, str]:
-    """RGB su sfondo uniforme → RGBA con sfondo trasparente. Restituisce (immagine, metodo usato)."""
+def scontorna(img: Image.Image, metodo: str | None = None, chiave: tuple[int, int, int] | None = None) -> tuple[Image.Image, str]:
+    """RGB su sfondo uniforme → RGBA con sfondo trasparente. Restituisce (immagine, metodo usato).
+    Con `chiave` (colore del fondo "green screen") toglie tutto il fondo, anche quello chiuso tra le gambe."""
     metodo = metodo or CONFIG.scontorno
+    if chiave is not None and metodo != "ai":
+        out = _scontorno_chiave(img, chiave)
+        if out is not None:
+            return out, f"chiave di colore {'verde' if chiave[1] > chiave[0] else 'magenta'}"
     if metodo in ("auto", "ai"):
         s = _rembg()
         if s is not None:
@@ -34,6 +39,38 @@ def scontorna(img: Image.Image, metodo: str | None = None) -> tuple[Image.Image,
         if metodo == "ai":
             raise RuntimeError("Scontorno AI richiesto ma rembg non è installato (pip install 'rembg[cpu]')")
     return _scontorno_colore(img), "colore (riempimento dal bordo)"
+
+
+def _scontorno_chiave(img: Image.Image, chiave: tuple[int, int, int], t0: float = 70, t1: float = 150) -> Image.Image | None:
+    """Chroma key: trasparente ciò che è vicino al colore del fondo (stimato dai bordi), bordo morbido,
+    e via l'alone colorato sui contorni. None se il modello non ha usato il fondo richiesto."""
+    rgb = img.convert("RGB")
+    a = np.asarray(rgb).astype(np.int16)
+    bordo = np.concatenate([a[:3].reshape(-1, 3), a[-3:].reshape(-1, 3), a[:, :3].reshape(-1, 3), a[:, -3:].reshape(-1, 3)])
+    fondo = np.median(bordo, axis=0)
+    atteso = np.array(chiave, dtype=np.int16)
+    if np.abs(fondo - atteso).max() > 110:      # il modello ha disegnato un altro fondo: uso il riempimento dal bordo
+        return None
+    d = np.sqrt(((a - fondo) ** 2).sum(-1).astype(np.float32))
+    alpha = np.clip((d - t0) / (t1 - t0), 0, 1)
+    alpha8 = (alpha * 255).astype(np.uint8)
+    # via i puntini isolati del fondo rimasti opachi e i pixel sparsi
+    am = Image.fromarray(alpha8).filter(ImageFilter.MedianFilter(3))
+    alpha8 = np.asarray(am)
+    # despill: sui pixel di contorno riduco il canale "del fondo"
+    out = a.copy()
+    if chiave[1] > chiave[0]:                     # verde
+        lim = np.maximum(a[..., 0], a[..., 2])
+        spill = a[..., 1] > lim
+        out[..., 1] = np.where(spill, lim, a[..., 1])
+    else:                                          # magenta
+        lim = a[..., 1]
+        m = np.minimum(a[..., 0], a[..., 2])
+        spill = m > lim
+        out[..., 0] = np.where(spill, np.minimum(a[..., 0], lim + (a[..., 0] - m)), a[..., 0])
+        out[..., 2] = np.where(spill, np.minimum(a[..., 2], lim + (a[..., 2] - m)), a[..., 2])
+    res = np.dstack([np.clip(out, 0, 255).astype(np.uint8), alpha8])
+    return _pulisci_alpha(Image.fromarray(res, "RGBA"))
 
 
 def _scontorno_colore(img: Image.Image, soglia: int = 38) -> Image.Image:
@@ -69,17 +106,58 @@ def ritaglia(img: Image.Image, margine: float = 0.0) -> Image.Image:
 
 
 # ---- separazione dei fotogrammi di una riga ---------------------------------------------------
-def separa_fotogrammi(riga: Image.Image, n: int) -> tuple[list[Image.Image], str]:
-    """Divide una riga di pose (RGBA) in n fotogrammi seguendo gli spazi vuoti tra le figure."""
-    a = np.array(riga.getchannel("A")) > 40
-    col = a.sum(axis=0) > max(1, a.shape[0] * 0.004)
+def _corse(col: np.ndarray) -> list[list[int]]:
     runs, start = [], None
     for x, v in enumerate(list(col) + [False]):
         if v and start is None:
             start = x
         elif not v and start is not None:
             runs.append([start, x]); start = None
-    # unisco i pezzetti (mani, pallone staccato…) al vicino più prossimo
+    return runs
+
+
+def _tagli_minimi(prof: np.ndarray, n: int) -> list[int]:
+    """n-1 tagli: ognuno nella colonna con meno figura vicino alla posizione attesa."""
+    xs = np.nonzero(prof)[0]
+    x0, x1 = (int(xs[0]), int(xs[-1]) + 1) if len(xs) else (0, len(prof))
+    passo = (x1 - x0) / n
+    tagli = []
+    for k in range(1, n):
+        e = x0 + k * passo
+        lo, hi = int(max(x0 + 1, e - passo * 0.45)), int(min(x1 - 1, e + passo * 0.45))
+        fin = prof[lo:hi].astype(np.float64)
+        # a parità di vuoto preferisco il punto più vicino a quello atteso
+        pen = fin + np.abs(np.arange(lo, hi) - e) * 1e-3
+        tagli.append(lo + int(np.argmin(pen)))
+    return tagli
+
+
+def _tieni_figura_principale(f: Image.Image) -> Image.Image:
+    """Toglie dai bordi del ritaglio i pezzetti staccati (mani o piedi della figura accanto)."""
+    a = np.array(f.getchannel("A")) > 40
+    runs = _corse(a.sum(axis=0) > 0)
+    if len(runs) <= 1:
+        return f
+    princ = max(runs, key=lambda r: a[:, r[0]:r[1]].sum())
+    tieni = np.zeros(a.shape[1], bool)
+    for r in runs:
+        piccolo = a[:, r[0]:r[1]].sum() < a[:, princ[0]:princ[1]].sum() * 0.12
+        al_bordo = r[0] == 0 or r[1] == a.shape[1]
+        if r is princ or not (piccolo and al_bordo):
+            tieni[r[0]:r[1]] = True
+    arr = np.array(f)
+    arr[:, ~tieni, 3] = 0
+    return Image.fromarray(arr)
+
+
+def separa_fotogrammi(riga: Image.Image, n: int) -> tuple[list[Image.Image], str]:
+    """Divide una riga di pose (RGBA) in n fotogrammi: prima segue gli spazi vuoti tra le figure;
+    se non bastano, taglia dove c'è meno figura. Poi toglie i pezzi delle figure vicine."""
+    a = np.array(riga.getchannel("A")) > 40
+    prof = a.sum(axis=0)
+    soglia = max(1, a.shape[0] * 0.004)
+    runs = _corse(prof > soglia)
+    # pezzetti piccoli (mani, pallone staccato…) uniti al vicino più prossimo
     if runs:
         media = np.mean([b - a_ for a_, b in runs])
         changed = True
@@ -91,19 +169,18 @@ def separa_fotogrammi(riga: Image.Image, n: int) -> tuple[list[Image.Image], str
                     lo, hi = min(i, j), max(i, j)
                     runs[lo] = [runs[lo][0], runs[hi][1]]; del runs[hi]; changed = True
                     break
-    # troppe figure: unisco quelle separate dagli spazi più stretti; troppo poche: divisione uniforme
     while len(runs) > n:
         gaps = [runs[i + 1][0] - runs[i][1] for i in range(len(runs) - 1)]
         i = int(np.argmin(gaps)); runs[i] = [runs[i][0], runs[i + 1][1]]; del runs[i + 1]
-    metodo = "spazi tra le figure"
-    if len(runs) < n:
-        w = riga.width / n
-        runs = [[int(i * w), int((i + 1) * w)] for i in range(n)]
-        metodo = "divisione uniforme (figure attaccate)"
-    frames = []
-    for a_, b in runs:
-        pezzo = riga.crop((a_, 0, b, riga.height))
-        frames.append(ritaglia(pezzo))
+    larghezze = [b - a_ for a_, b in runs]
+    if len(runs) == n and min(larghezze) >= 0.45 * np.mean(larghezze):
+        metodo = "spazi tra le figure"
+        tagli = [(runs[i][1] + runs[i + 1][0]) // 2 for i in range(n - 1)]
+    else:
+        metodo = "taglio dove c'è meno figura (figure vicine)"
+        tagli = _tagli_minimi(prof, n)
+    bordi = [0] + tagli + [riga.width]
+    frames = [ritaglia(_tieni_figura_principale(riga.crop((bordi[i], 0, bordi[i + 1], riga.height)))) for i in range(n)]
     return frames, metodo
 
 
