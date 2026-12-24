@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.3.8"
+VERSIONE = "V.0.3.9"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,12 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.3.9": [
+        "Controllo di coerenza con il riferimento: fotogrammi con vestiti di colore diverso o pose strane vengono rifatti (al massimo 4 rifacimenti)",
+        "Se più di metà riga è sbagliata, la riga viene rifatta intera",
+        "La riga di spalle copia le pose dalla riga frontale già corretta",
+        "Il controllo qualità non fa mai fallire il lavoro, nemmeno a quota finita",
+    ],
     "V.0.3.8": [
         "Riga di spalle: copia le pose della riga frontale, così cammina invece di stare ferma",
         "Ombre a terra tolte dallo scontorno",

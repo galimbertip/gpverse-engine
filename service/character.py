@@ -25,7 +25,7 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
-from .imaging import fotogrammi_frontali, fotogrammi_girati, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
+from .imaging import fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
@@ -33,6 +33,7 @@ from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
 RIGA_H = 512                       # altezza di una riga di pose
 FOTO_PER_CHIAMATA = 6              # oltre, la riga si divide in due chiamate
+MAX_RIFACIMENTI = 4                # chiamate extra al massimo per personaggio (controllo qualità), per non bruciare la quota
 
 
 def _slug(s: str, n: int = 32) -> str:
@@ -127,6 +128,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
 
     # 3. righe di pose
     righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
+    rifacimenti = {"n": 0}
     refs_modello = [_su_fondo(rif_rgba, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
     for nome, testo_vista, specchio in VISTE[req.angolazioni]:
         if specchio:
@@ -140,8 +142,11 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 n = 1
             refs_riga = list(refs_modello)
             guida_idx = None
-            if nome == "retro" and ("fronte", c) in righe_grezze and n > 1:
-                refs_riga.append(righe_grezze[("fronte", c)]); guida_idx = len(refs_riga) - 1
+            if nome == "retro" and "fronte" in righe_per_vista and n > 1:
+                base = sum(math.ceil(req.fotogrammi / chiamate) for _ in range(c))
+                guida = righe_per_vista["fronte"][base:base + n]
+                if len(guida) == n:
+                    refs_riga.append(riga_guida(guida, colore_chiave)); guida_idx = len(refs_riga) - 1
             p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave, guida_idx)
             if n == 1:
                 p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
@@ -154,21 +159,49 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             frames += fs
             metodi_sep[nome] = metodo
             prompts_righe[nome] = p
-        # controllo dei fotogrammi girati dalla parte sbagliata: li rifaccio uno per uno
-        rileva = fotogrammi_frontali if nome in PROFILI else fotogrammi_girati
+        # controllo dei fotogrammi: girati dalla parte sbagliata, vestiti di colore diverso dal riferimento,
+        # pose strane. Se è sbagliata più di metà riga la rifaccio intera, poi rifaccio i singoli fotogrammi.
+        # Il controllo non fa mai fallire il lavoro: senza quota o oltre il limite tiene quello che ha.
+        rileva_dir = fotogrammi_frontali if nome in PROFILI else fotogrammi_girati
+
+        def anomali(fr):
+            return sorted(set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba)))
+
+        def rifai(prompt, w, s, refs, nome_file):
+            nonlocal neuroni
+            if rifacimenti["n"] >= MAX_RIFACIMENTI:
+                return None
+            rifacimenti["n"] += 1
+            try:
+                g2 = fornitore.genera(prompt, w, RIGA_H, s, refs)
+            except QuotaEsaurita:
+                rifacimenti["n"] = MAX_RIFACIMENTI
+                log.append("controllo qualità interrotto: quota gratuita finita")
+                return None
+            neuroni += g2.neuroni
+            g2.immagine.save(grezzi / nome_file, quality=92)
+            return scontorna(g2.immagine, chiave=colore_chiave)[0]
+
         info_rif = {}
-        sbagliati = rileva(frames)
+        sbagliati = anomali(frames)
+        if len(sbagliati) > len(frames) / 2 and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA:
+            r2 = rifai(prompts_righe[nome], _riga_w(len(frames)), seed + 50, refs_riga, f"riga_{nome}_rifatta.jpg")
+            if r2 is not None:
+                nuovi, _ = separa_fotogrammi(r2, len(frames))
+                if len(anomali(nuovi)) < len(sbagliati):
+                    frames = nuovi; info_rif["riga"] = "rifatta"
+                sbagliati = anomali(frames)
         buoni = [i for i in range(len(frames)) if i not in sbagliati]
         for i in sbagliati:
             if not buoni:
-                break
+                info_rif[str(i)] = "lasciato (nessun fotogramma buono come esempio)"; continue
             esempio = _su_fondo(frames[buoni[0]], colore_chiave)
             pf = prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave)
-            gf = fornitore.genera(pf, 512, RIGA_H, seed + 100 + i, [refs_modello[0], esempio])
-            neuroni += gf.neuroni
-            gf.immagine.save(grezzi / f"rifatto_{nome}_{i}.jpg", quality=92)
-            nuovo = ritaglia(scontorna(gf.immagine, chiave=colore_chiave)[0])
-            if i not in rileva(frames[:i] + [nuovo] + frames[i + 1:]):
+            r1 = rifai(pf, 512, seed + 100 + i, [refs_modello[0], esempio], f"rifatto_{nome}_{i}.jpg")
+            if r1 is None:
+                info_rif[str(i)] = "lasciato (limite di rifacimenti o quota)"; continue
+            nuovo = ritaglia(r1)
+            if i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
             else:  # ancora sbagliato: copio la stessa fase del passo con l'altra gamba (a metà ciclo)
                 j = (i + len(frames) // 2) % len(frames)

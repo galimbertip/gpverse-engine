@@ -10,6 +10,12 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.9 — 2026-12-24
+- Coerenza con il riferimento: luminosità per fasce (vita/pantaloncini, gambe) e larghezza della sagoma; i fotogrammi fuori soglia vengono rifatti
+- Riga rifatta intera se più di metà è sbagliata; massimo 4 chiamate extra per personaggio
+- Guida della riga di spalle costruita dai fotogrammi frontali già corretti (non dalla riga grezza)
+- Prompt: colori dei vestiti identici al riferimento, numero sul davanti e sul retro
 ## V.0.3.8 — 2026-12-24
 - La riga di spalle riceve la riga frontale come guida delle pose (passo e braccia), invece del solo prompt che non bastava
 - Scontorno: le ombre a terra (verde scuro) diventano trasparenti; despill che conserva la luminosità (i bianchi con riflesso verde non ingrigiscono più)

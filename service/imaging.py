@@ -251,6 +251,45 @@ def fotogrammi_girati(frames: list[Image.Image]) -> list[int]:
     return [i for i, v in enumerate(lum) if v is not None and abs(v - med) > max(12.0, 0.3 * med)]
 
 
+def _bande(f: Image.Image) -> list[float | None]:
+    """Luminosità media di tre fasce della figura: busto basso, pantaloncini/vita, gambe."""
+    t = np.array(ritaglia(f)).astype(np.float32)
+    h = t.shape[0]
+    m = t[..., 3] > 128
+    lum = 0.299 * t[..., 0] + 0.587 * t[..., 1] + 0.114 * t[..., 2]
+    out = []
+    for y0, y1 in ((.40, .50), (.50, .62), (.62, .80)):
+        mm, ll = m[int(h * y0):int(h * y1)], lum[int(h * y0):int(h * y1)]
+        out.append(float(ll[mm].mean()) if mm.sum() >= 10 else None)
+    return out
+
+
+def fotogrammi_incoerenti(frames: list[Image.Image], rif: Image.Image, soglia: float = 60.0) -> list[int]:
+    """Fotogrammi che non somigliano al riferimento: vestiti di colore diverso (es. pantaloncini neri
+    invece di bianchi) oppure sagoma molto più larga delle altre (posa strana, braccio teso)."""
+    br = _bande(rif)
+    larg = [ritaglia(f).width / max(1, ritaglia(f).height) for f in frames]
+    med = float(np.median(larg)) if larg else 0
+    out = []
+    for i, f in enumerate(frames):
+        b = _bande(f)
+        colore = any(x is not None and y is not None and abs(x - y) > soglia for x, y in zip(b[1:], br[1:]))
+        forma = len(frames) >= 3 and larg[i] > med * 1.35
+        if colore or forma:
+            out.append(i)
+    return out
+
+
+def riga_guida(frames: list[Image.Image], colore: tuple[int, int, int], h: int = 256) -> Image.Image:
+    """Ricompone dei fotogrammi in una riga su fondo pieno (guida delle pose per un'altra vista)."""
+    scalati = [f.resize((max(1, round(f.width * h * 0.9 / f.height)), round(h * 0.9))) for f in frames]
+    slot = max(s.width for s in scalati) + 16
+    riga = Image.new("RGB", (slot * len(frames), h), colore)
+    for i, s in enumerate(scalati):
+        riga.paste(s, (i * slot + (slot - s.width) // 2, h - s.height - 4), s)
+    return riga
+
+
 def orienta_profilo(frames: list[Image.Image], minimo: float = 0.01) -> tuple[list[Image.Image], dict]:
     """Riga di profilo che deve guardare a sinistra: ogni fotogramma il cui viso guarda a destra viene
     specchiato. Se un fotogramma è incerto (punteggio quasi zero) segue la maggioranza della riga."""

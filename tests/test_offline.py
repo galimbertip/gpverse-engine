@@ -281,3 +281,55 @@ def test_riga_di_spalle_usa_la_riga_frontale_come_guida(tmp_path, reg):
     generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=5, cella=64), fornitore=f, cartella=tmp_path)
     retro = [c for c in f.chiamate if "seen from behind" in c[0] and "Image 1 shows" in c[0]]
     assert len(retro) == 1 and retro[0][3] == 2, "riga di spalle: riferimento + riga frontale"
+
+
+def test_riconosce_pantaloncini_di_colore_diverso_dal_riferimento():
+    from service.imaging import fotogrammi_incoerenti
+
+    def figura(pantaloncini, braccio=False):
+        f = Image.new("RGBA", (120 if braccio else 60, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(f)
+        d.ellipse((15, 0, 45, 30), fill=(200, 150, 110, 255))
+        d.rectangle((10, 30, 50, 100), fill=(120, 120, 120, 255))                 # maglia a strisce (media)
+        d.rectangle((10, 100, 50, 125), fill=pantaloncini)
+        d.rectangle((12, 125, 25, 198), fill=(240, 240, 240, 255)); d.rectangle((35, 125, 48, 198), fill=(240, 240, 240, 255))
+        if braccio:
+            d.rectangle((50, 40, 118, 50), fill=(200, 150, 110, 255))
+        return f
+
+    bianco, nero = (245, 245, 245, 255), (25, 25, 25, 255)
+    rif = figura(bianco)
+    assert fotogrammi_incoerenti([figura(bianco), figura(nero), figura(bianco), figura(nero)], rif) == [1, 3]
+    assert fotogrammi_incoerenti([figura(bianco), figura(bianco), figura(bianco, braccio=True), figura(bianco)], rif) == [2]
+    assert fotogrammi_incoerenti([figura(bianco)] * 4, rif) == []
+
+
+def test_riga_quasi_tutta_sbagliata_viene_rifatta_intera(tmp_path, reg, monkeypatch):
+    import service.character as ch
+    stato = {"n": 0}
+
+    def finto(fr, rif):
+        stato["n"] += 1
+        return [0, 1, 2] if stato["n"] == 1 else []
+
+    monkeypatch.setattr(ch, "fotogrammi_incoerenti", finto)
+    f = FornitoreFinto()
+    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=4, cella=64), fornitore=f, cartella=tmp_path)
+    assert len(f.chiamate) == 5, "riferimento + 3 righe + 1 riga rifatta"
+    meta = json.loads(Path(res.json_dati.percorso).read_text())
+    assert meta["generazione"]["controllo_direzione"]["fronte"]["fotogrammi_corretti"] == {"riga": "rifatta"}
+
+
+def test_controllo_qualita_senza_quota_non_fa_fallire_il_lavoro(tmp_path, reg, monkeypatch):
+    import service.character as ch
+    monkeypatch.setattr(ch, "fotogrammi_incoerenti", lambda fr, rif: [1])
+
+    class SenzaQuota(FornitoreFinto):
+        def genera(self, prompt, w, h, seed, riferimenti=None):
+            if "Single game sprite frame" in prompt:
+                raise QuotaEsaurita("finita")
+            return super().genera(prompt, w, h, seed, riferimenti)
+
+    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=2, fotogrammi=4, seed=9, cella=64), fornitore=SenzaQuota(), cartella=tmp_path)
+    meta = json.loads(Path(res.json_dati.percorso).read_text())
+    assert meta["generazione"]["controllo_direzione"]["fronte"]["fotogrammi_corretti"]["1"].startswith("lasciato")
+    assert any("quota" in n for n in meta["generazione"]["note"])

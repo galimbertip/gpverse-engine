@@ -68,6 +68,8 @@ def sfondo(chiave: str = "verde") -> str:
 SFONDO = sfondo("verde")  # compatibilità
 
 
+COLORI_COME_RIF = ("Clothing colors exactly as in image 0 in every frame: the same color of shirt, shorts, socks and shoes, never swapped, "
+                   "never darker or lighter; the shirt number appears on the front and on the back like in image 0.")
 PASSO_VISIBILE = ("In every single frame one foot is clearly lifted off the ground with the heel up and the knee bent while the other leg carries the weight; "
                   "the legs are never side by side and never in the same position in two frames, also in the front and back views.")
 
@@ -100,7 +102,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
     return " ".join(x for x in [
         f"Game sprite sheet, camera angle for ALL frames: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), same face, outfit, colors and proportions, and the identical hairstyle with the same hair volume, length and texture as in image 0 seen from every side, but seen from this camera angle.",
-        VESTITI_SENZA_MARCHI + ".",
+        VESTITI_SENZA_MARCHI + ".", COLORI_COME_RIF,
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
@@ -142,7 +144,7 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
     return " ".join(x for x in [
         f"Single game sprite frame, camera angle: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), identical hairstyle and hair volume, drawn exactly from the same camera angle and in the same direction as the figure in image 1.",
-        VESTITI_SENZA_MARCHI + ".",
+        VESTITI_SENZA_MARCHI + ".", COLORI_COME_RIF,
         f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi}).",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
     ] if x)
