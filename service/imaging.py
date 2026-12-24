@@ -446,6 +446,89 @@ def ciclo_miglior_taglio(img: Image.Image, cerca: int, fusione: int = 8) -> Imag
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
 
+def pulisci_orli(liv: Image.Image, originale: Image.Image, chiave: tuple[int, int, int], fascia: int = 6) -> Image.Image:
+    """Toglie il colore del fondo rimasto su orli e punte sottili (fili d'erba rosati). Vicino al bordo trasparente, un pixel che è
+    una via di mezzo tra il fondo e il colore pulito lì accanto prende quel colore e la giusta trasparenza."""
+    a = np.array(liv.convert("RGBA"))
+    p = np.asarray(originale.convert("RGB")).astype(np.float32)
+    k = np.array(chiave, np.float32)
+    alfa = a[..., 3]
+    if not (alfa < 40).any() or not (alfa > 200).any():
+        return liv
+    dist = np.sqrt(((p - k) ** 2).sum(-1))
+    vicino = np.asarray(Image.fromarray(((alfa < 40) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(2 * fascia + 1))) > 0
+    # vicino all'orlo un colore è pulito solo se è molto lontano dal fondo; all'interno basta meno (grigi, azzurri)
+    pulito = (alfa > 200) & ((dist > 245) | ((dist > 200) & ~vicino))
+    sporco = vicino & (alfa > 0) & ~pulito
+    if not sporco.any():
+        return liv
+    # colore pulito dei dintorni: prima quello vicinissimo, poi via via più largo
+    F, fatto = np.zeros_like(p), np.zeros(alfa.shape, bool)
+
+    def media(m, r):
+        m = m.astype(np.float32)
+        for asse in (0, 1):     # media mobile con le somme cumulate
+            c = np.cumsum(np.pad(m, [(r + 1, r) if x == asse else (0, 0) for x in (0, 1)]), axis=asse, dtype=np.float64)
+            n = c.shape[asse]
+            m = ((c.take(range(2 * r + 1, n), asse) - c.take(range(0, n - 2 * r - 1), asse)) / (2 * r + 1)).astype(np.float32)
+        return m
+    for r in (3, 8, 18):
+        peso = media(pulito, r)
+        ok = (peso > 0.012) & ~fatto
+        if ok.any():
+            for c in range(3):
+                F[..., c][ok] = (media(p[..., c] * pulito, r)[ok] / peso[ok])
+            fatto |= ok
+    v = F - k
+    q = np.clip(((p - k) * v).sum(-1) / np.maximum((v ** 2).sum(-1), 1), 0, 1)
+    lontano = np.sqrt((((k + q[..., None] * v) - p) ** 2).sum(-1))     # quanto NON è una via di mezzo: i colori veri restano
+    cambia = sporco & fatto & (lontano < 75)
+    a[..., :3][cambia] = np.clip(F[cambia], 0, 255).astype(np.uint8)
+    a[..., 3][cambia] = np.minimum(alfa[cambia], (np.clip(q[cambia] * 1.15, 0, 1) * 255).astype(np.uint8))
+    return Image.fromarray(a, "RGBA")
+
+
+def salto_giunzione(liv: Image.Image, bordo: int = 8) -> float:
+    """Quanto si vede il punto in cui l'immagine ricomincia (0 = per niente; sopra 45 è un taglio netto)."""
+    a = np.asarray(liv.convert("RGBA")).astype(np.float32)
+    v = a.copy(); v[..., :3] *= v[..., 3:] / 255.0
+    s, d = v[:, bordo:bordo + 4].mean(1), v[:, -5:].mean(1)
+    r = (s[:, 3] > 40) | (d[:, 3] > 40)
+    return float(np.sqrt(((s - d)[r] ** 2).mean())) if r.any() else 0.0
+
+
+def rendi_ripetibile(img: Image.Image, cerca: int, massimo: float = 45) -> tuple[Image.Image, str]:
+    """Miglior taglio; se inizio e fine sono comunque troppo diversi (un cespuglio contro un muro) l'immagine viene
+    affiancata alla sua copia specchiata: larga il doppio, ma senza nessun taglio."""
+    t = ciclo_miglior_taglio(img, cerca)
+    if salto_giunzione(t) <= massimo:
+        return t, "miglior taglio"
+    a = np.asarray(img.convert("RGBA"))[:, 6:-6]        # via gli orli estremi, dove il modello sbava
+    return Image.fromarray(np.concatenate([a, a[:, ::-1]], axis=1), "RGBA"), "specchiato"
+
+
+def altezza_figura(liv: Image.Image, percentile: float = 50) -> int:
+    """Altezza della parte disegnata, colonna per colonna (mediana, o un altro percentile)."""
+    return int(np.percentile((np.asarray(liv.convert("RGBA"))[..., 3] > 40).sum(0), percentile))
+
+
+def altezza_terreno(liv: Image.Image) -> int:
+    """Altezza della fascia piena in basso, senza buchi, che copre comunque ciò che sta dietro."""
+    pieno = np.asarray(liv.convert("RGBA"))[::-1, :, 3] > 200
+    alto = np.where(pieno.all(0), pieno.shape[0], (~pieno).argmax(0))
+    return int(np.percentile(alto, 25))
+
+
+def alza(liv: Image.Image, dy: int) -> Image.Image:
+    """Sposta in su di dy pixel (senza tagliare la cima) e prolunga in basso l'ultima riga, così non resta un vuoto."""
+    a = np.asarray(liv.convert("RGBA"))
+    righe = np.flatnonzero((a[..., 3] > 40).any(1))
+    dy = min(dy, int(righe[0])) if len(righe) else 0
+    if dy <= 0:
+        return liv
+    return Image.fromarray(np.concatenate([a[dy:], np.repeat(a[-1:], dy, axis=0)]), "RGBA")
+
+
 def togli_cielo(liv: Image.Image, lontano: Image.Image, tolleranza: float = 34, stacco: int = 4) -> tuple[Image.Image, float]:
     """Livello vicino: trova il cielo o le colline che il modello ha ridisegnato sopra gli oggetti.
 

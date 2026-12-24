@@ -29,7 +29,7 @@ class FornitoreSfondoFinto:
             fondo = (255, 0, 255) if "magenta" in prompt else (0, 255, 0)
             img = Image.new("RGB", (w, h), fondo); d = ImageDraw.Draw(img)
             for x in range(0, w, 120):
-                d.rectangle((x, h - 140, x + 70, h), fill=(90, 60, 40))
+                d.rectangle((x, h - 180, x + 70, h), fill=(90, 60, 40))
         else:
             a = np.zeros((h, w, 3), np.uint8)
             a[..., 0] = np.linspace(40, 250, h)[:, None]; a[..., 2] = 180
@@ -50,7 +50,7 @@ def test_parallasse_tre_livelli(tmp_path, reg):
     f = FornitoreSfondoFinto()
     res = generate_background(RichiestaSfondo(descrizione="stadio di calcio al tramonto", livelli=3, seed=1), fornitore=f, cartella=tmp_path)
     assert len(f.chiamate) == 3
-    assert f.chiamate[0][3] == 0 and f.chiamate[1][3] == 1, "i livelli vicini ricevono il lontano come riferimento"
+    assert [c[3] for c in f.chiamate] == [0, 0, 0], "i livelli da ritagliare non ricevono il lontano: ne copierebbero cielo e colline"
     meta = json.loads(Path(res.file["json"].percorso).read_text())
     liv = meta["parallasse"]["livelli"]
     assert [l["ruolo"] for l in liv] == ["lontano", "medio", "vicino"]
@@ -134,3 +134,60 @@ def test_prato_verde_davanti_a_colline_verdi_resta():
     liv, _ = scontorna(_vicino_con_cielo(cielo=False), chiave=(255, 0, 255))
     pulito, quota = togli_cielo(liv, Image.new("RGB", (256, 128), (120, 180, 60)))
     assert quota == 0 and np.array_equal(np.array(pulito), np.array(liv))
+
+
+def test_orli_senza_magenta():
+    """Fili d'erba sottili e sfocati su magenta: niente punte rosa, il centro resta verde, un tubo rosso resta rosso."""
+    from PIL import ImageFilter
+    from service.imaging import pulisci_orli, scontorna
+    img = Image.new("RGB", (400, 200), (255, 0, 255)); d = ImageDraw.Draw(img)
+    for x in range(20, 280, 24):
+        d.polygon([(x, 150), (x + 9, 150), (x + 14, 60)], fill=(150, 160, 40))
+    d.rectangle((0, 150, 400, 200), fill=(120, 140, 40)); d.rectangle((320, 40, 332, 150), fill=(150, 50, 30))
+    img = img.filter(ImageFilter.GaussianBlur(1.2))
+    liv, _ = scontorna(img, chiave=(255, 0, 255))
+
+    def rosa(im):
+        a = np.array(im).astype(int)[:, :300]
+        return int(((a[..., 3] > 90) & (a[..., 0] - a[..., 1] > 35)).sum())
+    dopo = pulisci_orli(liv, img, (255, 0, 255))
+    assert rosa(liv) > 100 and rosa(dopo) < rosa(liv) * 0.1, (rosa(liv), rosa(dopo))
+    a = np.array(dopo)
+    assert tuple(a[100, 326]) == tuple(np.array(liv)[100, 326]) and a[100, 326, 3] == 255
+    assert (a[130, :280, 3] > 200).sum() > 40, "i fili d'erba non devono sparire"
+
+
+def test_ripetizione_specchiata_se_inizio_e_fine_non_combaciano():
+    from service.imaging import rendi_ripetibile, salto_giunzione
+    a = np.zeros((200, 800, 4), np.uint8); a[150:] = (120, 120, 120, 255)
+    assert rendi_ripetibile(Image.fromarray(a), 200)[1] == "miglior taglio"
+    a[60:150, :300] = (60, 90, 160, 255); a[60:150, 500:] = (20, 120, 30, 255)
+    r, come = rendi_ripetibile(Image.fromarray(a), 200)
+    assert come == "specchiato" and r.width == 2 * (800 - 12) and salto_giunzione(r) < 1
+
+
+class FornitoreSpaltiBassi(FornitoreSfondoFinto):
+    def __init__(self, alti):
+        super().__init__(); self.alti = list(alti)
+
+    def genera(self, prompt, w, h, seed, riferimenti=None):
+        g = super().genera(prompt, w, h, seed, riferimenti)
+        if "middle-ground" in prompt:
+            g.immagine = Image.new("RGB", (w, h), (255, 0, 255))
+            ImageDraw.Draw(g.immagine).rectangle((0, h - self.alti.pop(0), w, h), fill=(90, 90, 200))
+        elif "foreground strip" in prompt:
+            g.immagine = _vicino_con_cielo(w, h, False)
+        return g
+
+
+@pytest.mark.parametrize("alti,rifatto", [([240], False), ([54, 220], True), ([54, 40], False)])
+def test_spalti_visibili_sopra_il_terreno(tmp_path, reg, alti, rifatto):
+    f = FornitoreSpaltiBassi(alti)
+    res = generate_background(RichiestaSfondo(descrizione="stadio di notte", seed=1), fornitore=f, cartella=tmp_path)
+    x = res.metadati["parallasse"]["livelli"][1]
+    assert len(f.chiamate) == 2 + len(alti) and x["controllo_altezza"]["rifatto"] == rifatto
+    assert 30 <= x["alzato_di"] <= 45, "poggia sul bordo del prato, alto 45"
+    m = np.array(Image.open(res.file["livello_1"].percorso))[..., 3]
+    assert (m[-1] == 255).all(), "nessun vuoto sotto"
+    scelto = alti[1] if rifatto else alti[0]
+    assert (m[:, 100] > 200).sum() == pytest.approx(scelto + x["alzato_di"], abs=3)

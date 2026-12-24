@@ -160,6 +160,15 @@ SISTEMA_TRADUZIONE_SCENA = (
 _ROSA_NELLA_SCENA = re.compile(r"\b(pink|magenta|fuchsia|purple|violet|rosa|fucsia|viola|lilla|ciclamino)\b", re.I)
 
 
+# Che cosa disegnare in ogni piano lo decide il modello di testo (2-3 neuroni): senza, in primo piano finivano cespugli generici
+SISTEMA_PIANI = {
+    "medio": ("You plan the layers of a 2D game background. Given a place, name only the large structures that stand in the middle distance there, the ones that make the "
+              "place recognizable, in one short English phrase of at most 20 words. No sky, no mountains, no ground, no people moving in the foreground. Answer with the phrase only."),
+    "vicino": ("You plan the layers of a 2D game background. Given a place, name the ground surface that is found right there and two or three low objects that typically stand on it, "
+               "in one short English phrase of at most 20 words, starting with 'a strip of'. No sky, no buildings, no people, no vehicles, no signs, no text. Answer with the phrase only."),
+}
+
+
 def chiave_sfondo(*testi: str) -> str:
     """Per gli sfondi il fondo da togliere è magenta (prati e alberi sono verdi), verde se la scena ha rosa o viola."""
     return "verde" if any(t and _ROSA_NELLA_SCENA.search(t) for t in testi) else "magenta"
@@ -196,13 +205,25 @@ def ruoli_per_livelli(n: int) -> list[str]:
     return {1: ["lontano"], 2: ["lontano", "vicino"], 3: ["lontano", "medio", "vicino"], 4: ["lontano", "lontano_medio", "medio", "vicino"]}[n]
 
 
-def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool) -> str:
+def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, oggetti: str = "") -> str:
+    if ruolo in ("medio", "lontano_medio"):
+        nome = CHIAVI[chiave][0]
+        alto = "half" if ruolo == "medio" else "third"
+        cosa = oggetti or RUOLI_LIVELLO[ruolo]
+        return " ".join(x for x in [
+            f"Isolated cut-out asset on a flat solid {nome} chroma key background: the {NOMI_LIVELLO_EN[ruolo].lower()} layer of a 2D side-scrolling game.",
+            f"The asset is only this: {cosa}. Seen straight from the front, big and tall, standing on the bottom edge of the image, filling the lower {alto} of the image height "
+            "across its whole width and continuing seamlessly to the left and to the right.",
+            f"Everything above it is plain uniform {nome}: no sky, no mountains, no clouds, no gradient.",
+            f"It belongs to this place and has its lighting: {scena_en}.",
+            "In the art style of the last reference image." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette),
+            "No text, no letters, no logos, no UI, no watermark, no frame."] if x)
     if ruolo == "vicino":
         # il fondo da scontornare viene prima di tutto e la scena è solo un contesto: altrimenti il modello ridisegna anche cielo e colline
         nome = CHIAVI[chiave][0]
         return " ".join(x for x in [
             f"Isolated cut-out asset on a flat solid {nome} chroma key background: the foreground strip of a 2D side-scrolling game.",
-            f"The asset is only {RUOLI_LIVELLO[ruolo]}, large because it is close to the camera, filling the bottom third of the image across its whole width and continuing seamlessly to the left and to the right.",
+            f"The asset is only {oggetti or RUOLI_LIVELLO[ruolo]}, large because it is close to the camera, filling the bottom third of the image across its whole width and continuing seamlessly to the left and to the right.",
             f"The whole upper two thirds are plain uniform {nome}, and the same {nome} is visible directly behind and between the objects, right down to the ground.",
             f"The ground and the objects belong to this place and have its lighting, but the place itself is not drawn: {scena_en}.",
             "In the art style of the last reference image." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette),

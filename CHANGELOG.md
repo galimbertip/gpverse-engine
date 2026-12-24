@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.5.2 — 2026-12-24
+- Livello medio: richiesta come quella del vicino (ritaglio su fondo pieno, senza il livello lontano come riferimento, da cui copiava le montagne); se è più basso del 25% dell'immagine viene rifatto una volta (`controllo_altezza`)
+- I livelli di mezzo vengono alzati dell'altezza del terreno in primo piano (`alzato_di`), così non restano nascosti
+- Il modello di testo sceglie che cosa disegnare nei livelli medio e vicino in base al luogo (pochi neuroni)
+- Punto di ripetizione: se il salto è netto il livello viene affiancato alla sua copia specchiata (`ripetizione`: larghezza_ciclo raddoppiata)
+- Orli: i pixel misti con il magenta del fondo prendono il colore pulito vicino
+
 ## V.0.5.1 — 2026-12-24
 - Parallasse, livello vicino: richiesta riscritta (prima il fondo da scontornare, la scena solo come contesto) e niente immagine del livello lontano come riferimento, da cui il modello copiava cielo e colline
 - Controllo automatico `controllo_cielo` nel JSON: se oltre il 12% del livello vicino è cielo, viene rifatto una volta (circa 120 neuroni in più); se non basta, il cielo viene tolto lasciando terreno e oggetti

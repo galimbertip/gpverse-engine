@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.5.1"
+VERSIONE = "V.0.5.2"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,10 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.5.2": ["Parallasse: gli elementi di mezza distanza sono grandi e poggiano sopra il terreno in primo piano, non più nascosti dietro",
+                "Primo piano a tema: terreno e oggetti sono quelli del luogo descritto",
+                "Ripetizione senza tagli netti: se inizio e fine non combaciano il livello viene specchiato",
+                "Orli puliti: via il rosa del fondo dalle punte dell'erba"],
     "V.0.5.1": ["Parallasse: il livello vicino non copre più gli altri con un pezzo di cielo; se succede viene rifatto una volta o ripulito",
                 "Livello vicino senza cartelloni pubblicitari, dove il modello scriveva finte marche"],
     "V.0.5.0": [
