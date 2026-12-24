@@ -333,3 +333,23 @@ def test_controllo_qualita_senza_quota_non_fa_fallire_il_lavoro(tmp_path, reg, m
     meta = json.loads(Path(res.json_dati.percorso).read_text())
     assert meta["generazione"]["controllo_direzione"]["fronte"]["fotogrammi_corretti"]["1"].startswith("lasciato")
     assert any("quota" in n for n in meta["generazione"]["note"])
+
+
+def test_riconosce_fotogramma_di_profilo_nella_riga_frontale():
+    from service.imaging import fotogrammi_di_profilo
+
+    def fronte():
+        f = Image.new("RGBA", (100, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(f)
+        d.ellipse((35, 0, 65, 30), fill=(200, 150, 110, 255)); d.rectangle((20, 32, 80, 110), fill=(120, 120, 120, 255))
+        d.rectangle((25, 110, 45, 198), fill=(20, 20, 20, 255)); d.rectangle((55, 110, 75, 198), fill=(20, 20, 20, 255))
+        return f
+
+    def profilo():
+        f = Image.new("RGBA", (100, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(f)
+        d.ellipse((38, 0, 62, 30), fill=(200, 150, 110, 255)); d.rectangle((42, 32, 62, 110), fill=(120, 120, 120, 255))
+        d.polygon([(45, 110), (25, 198), (38, 198), (55, 112)], fill=(20, 20, 20, 255))
+        d.polygon([(52, 110), (72, 198), (85, 198), (60, 112)], fill=(20, 20, 20, 255))
+        return f
+
+    assert fotogrammi_di_profilo([fronte(), fronte(), profilo(), fronte()], fronte()) == [2]
+    assert fotogrammi_di_profilo([fronte()] * 4, fronte()) == []

@@ -25,7 +25,7 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
-from .imaging import fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
+from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
@@ -162,7 +162,11 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         # controllo dei fotogrammi: girati dalla parte sbagliata, vestiti di colore diverso dal riferimento,
         # pose strane. Se è sbagliata più di metà riga la rifaccio intera, poi rifaccio i singoli fotogrammi.
         # Il controllo non fa mai fallire il lavoro: senza quota o oltre il limite tiene quello che ha.
-        rileva_dir = fotogrammi_frontali if nome in PROFILI else fotogrammi_girati
+        if nome in PROFILI:
+            rileva_dir = fotogrammi_frontali
+        else:
+            def rileva_dir(fr):
+                return sorted(set(fotogrammi_girati(fr)) | set(fotogrammi_di_profilo(fr, rif_rgba)))
 
         def anomali(fr):
             return sorted(set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba)))

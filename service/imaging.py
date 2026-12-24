@@ -231,7 +231,17 @@ def fotogrammi_frontali(frames: list[Image.Image]) -> list[int]:
         return []
     forme = [_forma(f) for f in frames]
     ms = float(np.median([f[0] for f in forme])); ml = float(np.median([f[1] for f in forme]))
-    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.06 and lv > ml * 1.15]
+    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.03 and lv > ml * 1.15]
+
+
+def fotogrammi_di_profilo(frames: list[Image.Image], rif: Image.Image) -> list[int]:
+    """In una riga di fronte o di spalle, i fotogrammi disegnati di profilo: all'altezza delle spalle
+    la sagoma è molto più stretta della riga e del riferimento (di fronte le spalle si vedono intere)."""
+    if not frames:
+        return []
+    larg = [_forma(f)[1] for f in frames]
+    base = max(float(np.median(larg)), _forma(rif)[1])
+    return [i for i, v in enumerate(larg) if v < base * 0.6]
 
 
 def fotogrammi_girati(frames: list[Image.Image]) -> list[int]:

@@ -11,6 +11,10 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.10 — 2026-12-24
+- Viste di fronte e di spalle: fotogrammi di profilo riconosciuti (spalle strette rispetto alla riga e al riferimento) e rifatti
+- Viste di profilo: soglia di simmetria più sensibile per i fotogrammi girati a tre quarti verso la camera
 ## V.0.3.9 — 2026-12-24
 - Coerenza con il riferimento: luminosità per fasce (vita/pantaloncini, gambe) e larghezza della sagoma; i fotogrammi fuori soglia vengono rifatti
 - Riga rifatta intera se più di metà è sbagliata; massimo 4 chiamate extra per personaggio
