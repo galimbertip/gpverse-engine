@@ -28,7 +28,7 @@ from .config import CONFIG
 from .imaging import fotogrammi_frontali, fotogrammi_girati, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
-from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
+from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
 RIGA_H = 512                       # altezza di una riga di pose
@@ -66,6 +66,8 @@ def stima_neuroni(r: RichiestaPersonaggio) -> float:
     tot = costo_testo(len(SISTEMA_TRADUZIONE) + len(r.descrizione), 200)
     tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
     tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
+    if any(v[0] == "retro" for v in uniche) and r.fotogrammi > 1:
+        tot += chiamate_riga * FATTORE_KLEIN * 5.37  # la riga frontale come guida delle pose
     # margine: un fotogramma rifatto (se il modello ne gira uno dalla parte sbagliata)
     if r.fotogrammi >= 3:
         tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)])  # margine per un fotogramma rifatto
@@ -124,7 +126,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     rif_rgba = ritaglia(rif_rgba, 0.02)
 
     # 3. righe di pose
-    righe_per_vista, metodi_sep, prompts_righe, direzioni = {}, {}, {}, {}
+    righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
     refs_modello = [_su_fondo(rif_rgba, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
     for nome, testo_vista, specchio in VISTE[req.angolazioni]:
         if specchio:
@@ -136,11 +138,16 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             n = math.ceil(resto / (chiamate - c)); resto -= n
             if req.fotogrammi == 1:
                 n = 1
-            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave)
+            refs_riga = list(refs_modello)
+            guida_idx = None
+            if nome == "retro" and ("fronte", c) in righe_grezze and n > 1:
+                refs_riga.append(righe_grezze[("fronte", c)]); guida_idx = len(refs_riga) - 1
+            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave, guida_idx)
             if n == 1:
                 p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
-            gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_modello)
+            gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_riga)
             neuroni += gr.neuroni
+            righe_grezze[(nome, c)] = gr.immagine
             gr.immagine.save(grezzi / f"riga_{nome}_{c}.jpg", quality=92)
             riga_rgba, _ = scontorna(gr.immagine, chiave=colore_chiave)
             fs, metodo = separa_fotogrammi(riga_rgba, n)

@@ -261,3 +261,23 @@ def test_riconosce_fotogramma_di_spalle_nella_riga_frontale():
 
     assert fotogrammi_girati([figura(False), figura(False), figura(True), figura(False)]) == [2]
     assert fotogrammi_girati([figura(True)] * 4) == []
+
+
+def test_ombra_verde_tolta_e_bianco_con_riflesso_resta_bianco():
+    from service.imaging import scontorna
+    img = Image.new("RGB", (200, 300), (0, 255, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse((40, 270, 160, 295), fill=(0, 110, 0))            # ombra a terra (verde scuro)
+    d.rectangle((60, 40, 140, 260), fill=(205, 245, 205))       # pantaloncini bianchi con riflesso verde
+    out, _ = scontorna(img, metodo="colore", chiave=(0, 255, 0))
+    a = np.array(out)
+    assert a[290, 50, 3] == 0, "ombra rimasta"
+    px = a[150, 100]
+    assert px[3] == 255 and min(px[:3]) > 215 and abs(int(px[1]) - int(px[0])) < 8, f"bianco rovinato: {px}"
+
+
+def test_riga_di_spalle_usa_la_riga_frontale_come_guida(tmp_path, reg):
+    f = FornitoreFinto()
+    generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=5, cella=64), fornitore=f, cartella=tmp_path)
+    retro = [c for c in f.chiamate if "seen from behind" in c[0] and "Image 1 shows" in c[0]]
+    assert len(retro) == 1 and retro[0][3] == 2, "riga di spalle: riferimento + riga frontale"

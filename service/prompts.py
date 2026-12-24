@@ -90,8 +90,13 @@ def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None, chi
 
 
 def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, fotogrammi: int, con_stile_ref: bool,
-                chiave: str = "verde") -> str:
+                chiave: str = "verde", guida_frontale: int | None = None) -> str:
+    """guida_frontale: indice dell'immagine con la stessa riga vista di fronte (per la riga di spalle:
+    il modello copia le pose delle gambe invece di disegnare il personaggio fermo)."""
     nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
+    guida = (f"Image {guida_frontale} shows the same {fotogrammi} frames of this {nome} seen from the front. Redraw exactly those poses seen from behind: "
+             f"frame by frame the same stride, the same lifted foot and the same arm swing as the matching figure in image {guida_frontale}, "
+             "mirrored left-right because the camera is now behind the character; only the back is visible, not the face.") if guida_frontale is not None else ""
     return " ".join(x for x in [
         f"Game sprite sheet, camera angle for ALL frames: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), same face, outfit, colors and proportions, and the identical hairstyle with the same hair volume, length and texture as in image 0 seen from every side, but seen from this camera angle.",
@@ -100,6 +105,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
         PASSO_VISIBILE if animazione in ("camminata", "corsa") else "",
+        guida,
         f"Every frame uses the same camera angle: {vista}.",
         "In the art style of image 1." if con_stile_ref else "",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",

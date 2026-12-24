@@ -53,22 +53,27 @@ def _scontorno_chiave(img: Image.Image, chiave: tuple[int, int, int], t0: float 
         return None
     d = np.sqrt(((a - fondo) ** 2).sum(-1).astype(np.float32))
     alpha = np.clip((d - t0) / (t1 - t0), 0, 1)
+    # quanto un pixel "sa di fondo": per il verde g - max(r, b), per il magenta min(r, b) - g
+    if chiave[1] > chiave[0]:
+        altri = np.maximum(a[..., 0], a[..., 2]); tinta = a[..., 1] - altri
+    else:
+        altri = a[..., 1]; tinta = np.minimum(a[..., 0], a[..., 2]) - altri
+    # ombre a terra: il colore del fondo più scuro (tinta forte, pixel scuri) → fondo anche loro
+    ombra = np.clip((tinta - 30) / 30.0, 0, 1) * (altri < 90)
+    alpha = np.minimum(alpha, 1 - ombra)
     alpha8 = (alpha * 255).astype(np.uint8)
-    # via i puntini isolati del fondo rimasti opachi e i pixel sparsi
-    am = Image.fromarray(alpha8).filter(ImageFilter.MedianFilter(3))
-    alpha8 = np.asarray(am)
-    # despill: sui pixel di contorno riduco il canale "del fondo"
+    alpha8 = np.asarray(Image.fromarray(alpha8).filter(ImageFilter.MedianFilter(3)))
+    # despill che conserva la luminosità: tolgo la tinta del fondo e la restituisco in grigio,
+    # così un bianco con un riflesso verde resta bianco invece di diventare grigio
+    spill = np.clip(tinta, 0, None)
     out = a.copy()
-    if chiave[1] > chiave[0]:                     # verde
-        lim = np.maximum(a[..., 0], a[..., 2])
-        spill = a[..., 1] > lim
-        out[..., 1] = np.where(spill, lim, a[..., 1])
-    else:                                          # magenta
-        lim = a[..., 1]
-        m = np.minimum(a[..., 0], a[..., 2])
-        spill = m > lim
-        out[..., 0] = np.where(spill, np.minimum(a[..., 0], lim + (a[..., 0] - m)), a[..., 0])
-        out[..., 2] = np.where(spill, np.minimum(a[..., 2], lim + (a[..., 2] - m)), a[..., 2])
+    if chiave[1] > chiave[0]:
+        out[..., 1] = a[..., 1] - spill
+        ritorno = (spill * 0.587).astype(np.int16)
+    else:
+        out[..., 0] = a[..., 0] - spill; out[..., 2] = a[..., 2] - spill
+        ritorno = (spill * (0.299 + 0.114)).astype(np.int16)
+    out = out + ritorno[..., None]
     res = np.dstack([np.clip(out, 0, 255).astype(np.uint8), alpha8])
     return _pulisci_alpha(Image.fromarray(res, "RGBA"))
 

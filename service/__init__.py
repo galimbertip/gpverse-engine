@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.3.7"
+VERSIONE = "V.0.3.8"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,11 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.3.8": [
+        "Riga di spalle: copia le pose della riga frontale, così cammina invece di stare ferma",
+        "Ombre a terra tolte dallo scontorno",
+        "Bianchi con riflessi del fondo verde restano bianchi (non più zone grigie)",
+    ],
     "V.0.3.7": ["Camminata e corsa: passo evidente anche di spalle (un piede sempre sollevato)", "Riferimento senza ombra sotto i piedi"],
     "V.0.3.6": ["Righe di fronte e di spalle: i fotogrammi girati dalla parte opposta vengono riconosciuti e rifatti"],
     "V.0.3.5": ["Vestiti senza stemmi, toppe o marchi: la richiesta è ora accanto alla descrizione dei vestiti, in tutti i prompt"],

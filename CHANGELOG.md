@@ -9,6 +9,10 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.8 — 2026-12-24
+- La riga di spalle riceve la riga frontale come guida delle pose (passo e braccia), invece del solo prompt che non bastava
+- Scontorno: le ombre a terra (verde scuro) diventano trasparenti; despill che conserva la luminosità (i bianchi con riflesso verde non ingrigiscono più)
 ## V.0.3.7 — 2026-12-24
 - Prompt della camminata e della corsa: in ogni fotogramma un piede sollevato con il tallone alzato, gambe mai affiancate (la riga di spalle era ferma)
 - Riferimento: niente ombra a terra sotto i piedi
