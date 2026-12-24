@@ -264,3 +264,71 @@ def prompt_scena(scena_en: str, stile: str, palette: list[str] | None, con_stile
         f"Background illustration for a 2D game: {scena_en}.",
         "Empty scene ready for characters to be placed on top, clear readable composition, the ground area free of objects.",
         "In the art style of image 0." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette), _NESSUNO + "."] if x)
+
+
+# ---- oggetti --------------------------------------------------------------------------------
+STILI_OGGETTO = {   # stesse famiglie grafiche dei personaggi, senza parole che farebbero disegnare una persona
+    "cartoon": "2D game item art, clean bold dark outlines, flat cel shading with two tones, vibrant saturated colors, polished mobile game look",
+    "semirealistico": "semi-realistic game item art, sports video game style, detailed materials, soft studio lighting, crisp edges",
+    "pixel": "pixel art game item sprite, 16-bit SNES era style, crisp hard pixels, limited palette, no anti-aliasing",
+    "anime": "anime style game item, clean lineart, cel shading",
+    "fumetto": "comic book style item, bold ink lines, flat colors, subtle halftone shading",
+    "dipinto": "hand-painted storybook illustration style, soft gouache textures, warm light",
+    "chibi": "cute chibi style game item, chunky rounded shapes, clean outlines, flat colors",
+}
+VISTE_OGGETTO = {
+    "frontale": "seen straight from the front at eye level",
+    "tre_quarti": "seen in three-quarter view, slightly from above, so that the front, one side and the top are visible",
+    "laterale": "seen strictly from the side at eye level",
+    "dall_alto": "seen from directly above, top-down view as in a game played from above",
+}
+SISTEMA_TRADUZIONE_OGGETTO = (
+    "You turn the description of one single object written in Italian into a short English visual description for an image generator. "
+    "Keep every concrete visual detail: what it is, shape, parts, materials, colors, patterns, condition. "
+    "In a soccer context 'pallone' is a soccer ball, 'porta' is a soccer goal with posts, crossbar and net, 'bandierina' is a corner flag, 'maglia' is a jersey, 'guanti' are goalkeeper gloves. "
+    "Do not add people, characters, scenery or other objects. Do not invent new details. Answer with the description only, one line, no quotes, no preface."
+)
+_IT_EN_OGGETTI = {
+    "pallone da calcio": "soccer ball", "pallone": "soccer ball", "porta da calcio": "soccer goal with posts, crossbar and net", "con la rete": "with net", "rete": "net",
+    "bandierina del calcio d'angolo": "corner flag", "bandierina": "corner flag", "fischietto": "whistle", "coppa": "trophy cup", "trofeo": "trophy", "medaglia": "medal",
+    "guanti da portiere": "goalkeeper gloves", "guanti": "gloves", "scarpe da calcio": "soccer boots", "scarpe": "shoes", "maglia": "jersey", "borraccia": "water bottle",
+    "cono": "training cone", "cartellino": "referee card", "moneta": "coin", "forziere": "treasure chest", "panchina": "bench", "albero": "tree",
+    "bianco": "white", "bianca": "white", "nero": "black", "nera": "black", "rosso": "red", "rossa": "red", "giallo": "yellow", "gialla": "yellow",
+    "verde": "green", "azzurro": "light blue", "arancione": "orange", "oro": "gold", "dorata": "golden", "dorato": "golden", "di legno": "wooden", "e": "and",
+}
+_LARGHI = re.compile(r"\b(port[ae] da calcio|porta con|goal|panchin[ae]|bench|divano|tavolo|auto|macchina|camion|barca|nave|treno|ponte|transenna|recinto|staccionata|striscione|spada|fucile|tabellone)\b", re.I)
+_ALTI = re.compile(r"\b(bandierin[ae]|bandiera|flag|lampion[ei]|riflettore|palo|alber[oi]|torre|lancia|bastone|scala|bottiglia|borraccia|candela)\b", re.I)
+
+
+def formato_oggetto(formato: str, *testi: str) -> str:
+    if formato != "auto":
+        return formato
+    t = " ".join(testi)
+    if _LARGHI.search(t) or t.strip().lower() == "porta":
+        return "largo"
+    return "alto" if _ALTI.search(t) else "quadrato"
+
+
+def ripiego_traduzione_oggetto(descr: str) -> str:
+    out = descr.lower()
+    for it, en in sorted(_IT_EN_OGGETTI.items(), key=lambda kv: -len(kv[0])):
+        out = re.sub(rf"(?<!\w){re.escape(it)}(?!\w)", en, out)
+    return out
+
+
+def stile_oggetto(stile: str | None) -> str:
+    s = (stile or STILE_PREDEFINITO).strip()
+    return STILI_OGGETTO.get(s.lower(), s)
+
+
+def prompt_oggetto(descr_en: str, vista: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, ruota: bool = False) -> str:
+    nome = CHIAVI[chiave][0]
+    return " ".join(x for x in [
+        f"One single isolated object for a video game: {descr_en}, {VISTE_OGGETTO[vista]}.",
+        f"The complete object is visible, centered and large, with a margin of empty background on all four sides, nothing cropped. It stands alone on a flat solid {nome} chroma key background: "
+        f"the exact same {nome} fills everything around it and shows through every hole, gap and net opening.",
+        "The object is plain and unbranded: no logos, no brand names, no writing.",
+        "It is perfectly round and lit evenly from the front, with the same soft shading all around." if ruota else "",
+        "Image 0 only shows the art style to use: copy its line work, shading and color treatment, not its subject." if con_stile_ref else "",
+        stile_oggetto(stile) + ".", palette_testo(palette),
+        f"The object itself contains no {nome.split()[-1]}. No people, no hands, no ground, no grass, no shadow, no glow, no other objects, no text, no watermark, no frame."] if x)

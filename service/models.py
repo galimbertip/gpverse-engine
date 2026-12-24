@@ -84,6 +84,32 @@ class RisultatoSfondo(BaseModel):
     quota: dict
 
 
+class RichiestaOggetto(BaseModel):
+    descrizione: str = Field(..., min_length=3, max_length=1000, description="Un solo oggetto, in italiano o inglese, es. 'pallone da calcio bianco e nero' o 'porta da calcio con la rete'")
+    vista: Literal["frontale", "tre_quarti", "laterale", "dall_alto"] = Field("frontale", description="Da dove si guarda l'oggetto")
+    formato: Literal["auto", "quadrato", "largo", "alto"] = Field("auto", description="Proporzioni dell'immagine generata; auto le ricava dalle parole (porta → largo, bandierina → alto). Largo e alto costano il doppio del quadrato")
+    varianti: int = Field(1, ge=1, le=4, description="Quante versioni diverse dello stesso oggetto")
+    rotazione: Literal[1, 8, 12, 16] = Field(1, description="Fotogrammi di un giro completo per oggetti che rotolano (pallone, moneta, ruota); 1 = fermo. Non costa neuroni")
+    lato: int = Field(256, ge=32, le=512, description="Lato più lungo dello sprite finale in pixel")
+    stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi, per una grafica coerente")
+    palette: Optional[list[str]] = Field(None, description="Colori esadecimali da rispettare")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 1)
+    riferimento_stile: Optional[str] = Field(None, description="Immagine di stile (es. il riferimento di un personaggio): percorso, URL https o data URL")
+
+    @field_validator("palette")
+    @classmethod
+    def _hex(cls, v):
+        return RichiestaPersonaggio._hex(v)
+
+
+class RisultatoOggetto(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="oggetto (ritagliato, massima risoluzione), sprite (alla misura chiesta), foglio (se ruota), poi _2, _3… per le varianti, anteprima, anteprima_gif, json")
+    metadati: dict
+    quota: dict
+
+
 def _esadecimale(c: str) -> str:
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", c):
         raise ValueError(f"colore non valido: {c} (usa #rrggbb)")

@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.0 — 2026-12-24
+- Nuovo tool `generate_object` (MCP, REST `/v1/generate_object`, CLI `oggetto`, pagina di prova): un oggetto di gioco con sfondo trasparente, 4 viste, formato automatico
+- `rotazione`: foglio sprite di un giro completo, ricavato ruotando l'immagine (zero neuroni)
+- JSON con ancora d'appoggio, centro, misure e difetti trovati; se l'oggetto è tagliato o manca viene rifatto una volta
+- `/v1/stima_oggetto`: neuroni previsti
+
 ## V.0.5.5 — 2026-12-24
 - Livello medio: i lati inclinati non vengono più tagliati ma sovrapposti alla copia accanto (fino a un terzo della larghezza); il ciclo non viene specchiato
 - Traduzione: "football" diventa "soccer", salvo che la descrizione parli di football americano (sfondi e personaggi)

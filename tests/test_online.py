@@ -28,6 +28,11 @@ def client():
     orig_bg = bg.generate_background
     monkeypatch.setattr("api.main.generate_background", lambda req: orig_bg(req, fornitore=FornitoreSfondoFinto()))
     monkeypatch.setattr("mcp_server.server._genera_sfondo", lambda req: orig_bg(req, fornitore=FornitoreSfondoFinto()))
+    from tests.test_oggetti import FornitoreOggetti
+    import service.oggetti as og
+    orig_og = og.generate_object
+    monkeypatch.setattr("api.main.generate_object", lambda req: orig_og(req, fornitore=FornitoreOggetti("vuoto" if req.descrizione == "niente" else "pallone")))
+    monkeypatch.setattr("mcp_server.server._genera_oggetto", lambda req: orig_og(req, fornitore=FornitoreOggetti("pallone")))
     import api.main as m
     with TestClient(m.app) as c:
         yield c
@@ -104,3 +109,21 @@ def test_kit_e_icona_rest_e_mcp(client):
     assert [x["type"] for x in chiama("generate_ui_kit", {"descrizione": "calcio"})] == ["text", "text", "text", "image"]
     assert [x["type"] for x in chiama("generate_icon", {"nome": "cuore"})] == ["text", "image"]
     assert "Icone disponibili" in chiama("generate_icon", {"nome": "qqqq"})[0]["text"]
+
+
+def test_oggetto_rest_e_mcp(client):
+    h = {"X-GPverse-Chiave": CHIAVE}
+    assert client.post("/v1/generate_object", json={"descrizione": "pallone"}).status_code == 401
+    r = client.post("/v1/generate_object", json={"descrizione": "pallone", "rotazione": 8}, headers=h)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert set(j["file"]) == {"oggetto", "sprite", "foglio", "anteprima", "anteprima_gif", "json"}
+    assert base64.b64decode(j["file"]["sprite"]["dati_base64"])[:4] == b"\x89PNG"
+    assert client.get(f"/v1/lavori/{j['id']}.zip", headers=h).content[:2] == b"PK"
+    assert client.post("/v1/generate_object", json={"descrizione": "niente"}, headers=h).status_code == 502
+    assert client.post("/v1/generate_object", json={"descrizione": "pallone", "rotazione": 5}, headers=h).status_code == 422
+    assert client.get("/v1/stima_oggetto?descrizione=porta da calcio").json()["stima"] > client.get("/v1/stima_oggetto").json()["stima"] > 0
+    hm = {**h, "Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    c = client.post("/mcp", json={"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                                  "params": {"name": "generate_object", "arguments": {"descrizione": "pallone", "rotazione": 8}}}, headers=hm).json()
+    assert [x["type"] for x in c["result"]["content"]] == ["text", "image", "image"], c

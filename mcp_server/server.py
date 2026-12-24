@@ -24,7 +24,8 @@ from service import NOME, NOVITA, VERSIONE  # noqa: E402
 from service.character import generate_character as _genera_personaggio, stima_neuroni  # noqa: E402
 from service.background import generate_background as _genera_sfondo  # noqa: E402
 from service.icone import ICONE  # noqa: E402
-from service.models import RichiestaIcona, RichiestaKit, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
+from service.oggetti import generate_object as _genera_oggetto  # noqa: E402
+from service.models import RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 from service.ui_kit import generate_icon as _genera_icona, generate_ui_kit as _genera_kit  # noqa: E402
 
@@ -33,7 +34,7 @@ mcp = MCPServer(
     title=NOME,
     version=VERSIONE,
     instructions=(
-        "Servizio grafico GPverse. Quando un progetto ha bisogno di grafica (personaggi, sprite, sfondi, UI), "
+        "Servizio grafico GPverse. Quando un progetto ha bisogno di grafica (personaggi, sprite, sfondi, oggetti, UI), "
         "chiedila a questi tool invece di disegnarla con forme geometriche nel codice. Ogni tool restituisce metadati JSON, "
         "il foglio sprite e l'anteprima come immagini, e il link allo ZIP completo. Salva subito i file nel progetto: "
         "il servizio online non li conserva. Usa solo la quota gratuita e si ferma quando finisce."
@@ -127,6 +128,43 @@ def generate_background(
 
 
 @mcp.tool(description=(
+    "Genera un oggetto di gioco (pallone, porta, trofeo, accessori) da una descrizione, con un modello di immagini vero e sfondo trasparente. "
+    "Un solo oggetto per chiamata. Restituisce lo sprite PNG alla misura chiesta con il punto d'appoggio nel JSON, l'oggetto a piena risoluzione e, "
+    "con rotazione=8/12/16, il foglio sprite di un giro completo per gli oggetti che rotolano. Usa lo stesso stile di personaggi e sfondi. "
+    "Per le icone dell'interfaccia usa invece generate_icon, che non consuma quota."
+))
+def generate_object(
+    descrizione: str,
+    vista: str = "frontale",
+    formato: str = "auto",
+    varianti: int = 1,
+    rotazione: int = 1,
+    lato: int = 256,
+    stile: str = "cartoon",
+    palette: list[str] | None = None,
+    seed: int | None = None,
+    riferimento_stile: str | None = None,
+) -> list:
+    """descrizione: es. 'pallone da calcio bianco e nero'. vista: frontale | tre_quarti | laterale | dall_alto. formato: auto | quadrato | largo | alto.
+    varianti: 1-4 versioni. rotazione: 1 (fermo), 8, 12 o 16 fotogrammi. lato: lato più lungo dello sprite in pixel."""
+    try:
+        r = _genera_oggetto(RichiestaOggetto(descrizione=descrizione, vista=vista, formato=formato, varianti=varianti, rotazione=rotazione, lato=lato,
+                                             stile=stile, palette=palette, seed=seed, riferimento_stile=riferimento_stile))
+    except (QuotaEsaurita, PianoNonGratuito) as e:
+        return [f"STOP — {e}"]
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    m = r.metadati
+    riassunto = {"id": r.id, "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None,
+                 "nota_zip": "Lo ZIP resta scaricabile solo finché il server è acceso; serve la stessa chiave di accesso.",
+                 "percorsi_sul_server": {k: v.percorso for k, v in r.file.items()},
+                 "neuroni_usati": m["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"], "metadati": m}
+    immagini = [ImmagineMCP(path=f.percorso) for k, f in r.file.items() if k.startswith(("sprite", "foglio"))]
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1), *immagini]
+
+
+@mcp.tool(description=(
     "Genera un kit di interfaccia coerente per un gioco o un'app: bottoni con tutti gli stati, pannelli, finestre, barre, caselle inventario, "
     "campi, interruttori e icone. Restituisce il CSS pronto, lo sprite SVG delle icone, esempi HTML, i colori per ruolo e l'anteprima; "
     "nello ZIP ci sono anche i pezzi SVG e PNG con i margini 9-slice per i motori di gioco. Procedurale: NON consuma quota. "
@@ -186,7 +224,7 @@ def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
 
 @mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
 def service_info() -> dict:
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_object", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
 
 
 def main() -> None:

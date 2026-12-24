@@ -690,3 +690,74 @@ def gif_parallasse(livelli: list[Image.Image], fattori: list[float], fotogrammi:
         campione.paste(out[k * fotogrammi // 4], (0, k * out[0].height))
     tavolozza = campione.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
     return [v.quantize(palette=tavolozza, dither=Image.Dither.FLOYDSTEINBERG) for v in out]
+
+
+# ---- oggetti --------------------------------------------------------------------------------
+def _premoltiplica(img: Image.Image, avanti: bool = True) -> Image.Image:
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    al = a[..., 3:] / 255.0
+    rgb = a[..., :3] * al if avanti else a[..., :3] / np.maximum(al, 1 / 255.0)
+    return Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a[..., 3]]).round().astype(np.uint8), "RGBA")
+
+
+def scala_a(img: Image.Image, lato: int) -> Image.Image:
+    """Porta il lato più lungo a `lato` pixel senza aloni sui bordi trasparenti."""
+    k = lato / max(img.size)
+    return _premoltiplica(_premoltiplica(img).resize((max(1, round(img.width * k)), max(1, round(img.height * k))), Image.LANCZOS), False)
+
+
+def ruota_oggetto(img: Image.Image, fotogrammi: int, lato: int) -> list[Image.Image]:
+    """Un giro completo in senso orario (rotola verso destra) attorno al centro. Celle quadrate; l'oggetto non cambia misura."""
+    diagonale = float(np.hypot(*img.size))
+    tondo = abs(img.width - img.height) <= 0.06 * max(img.size)
+    q = max(img.size) if tondo else int(np.ceil(diagonale))      # un oggetto non tondo ha bisogno di posto per gli angoli
+    q += 4
+    base = Image.new("RGBA", (q, q))
+    base.paste(img, ((q - img.width) // 2, (q - img.height) // 2))
+    base = _premoltiplica(base)
+    out = []
+    for i in range(fotogrammi):
+        f = base if i == 0 else base.rotate(-360 * i / fotogrammi, resample=Image.BICUBIC)
+        out.append(_premoltiplica(f.resize((lato, lato), Image.LANCZOS), False))
+    return out
+
+
+def difetti_oggetto(rgba: Image.Image, fondo_giusto: bool = True) -> list[str]:
+    """Che cosa non va nell'oggetto scontornato (elenco vuoto = tutto bene)."""
+    a = np.asarray(rgba)[..., 3] > 128
+    out = [] if fondo_giusto else ["sfondo non uniforme"]
+    if a.mean() < 0.01:
+        return out + ["oggetto assente"]
+    if a.mean() > 0.93:
+        out.append("sfondo non tolto")
+    H, W = a.shape
+    if max(a[:2].any(0).sum() / W, a[-2:].any(0).sum() / W, a[:, :2].any(1).sum() / H, a[:, -2:].any(1).sum() / H) > 0.03:
+        out.append("oggetto tagliato dal bordo")
+    return out
+
+
+def anteprima_oggetti(sprite: list[Image.Image], foglio: Image.Image | None = None) -> Image.Image:
+    h, m = 256, 16
+    pezzi = []
+    for s in sprite:
+        k = min(h / s.height, 512 / s.width)
+        pezzi.append(s.resize((max(1, round(s.width * k)), max(1, round(s.height * k))), Image.NEAREST if k >= 2 else Image.LANCZOS))
+    w = sum(p.width for p in pezzi) + m * (len(pezzi) + 1)
+    f = None
+    if foglio is not None:
+        w = max(w, 640)
+        f = foglio.copy(); f.thumbnail((w - 2 * m, 200), Image.LANCZOS)
+    out = scacchiera(w, h + 2 * m + (f.height + m if f else 0))
+    x = (w - sum(p.width for p in pezzi) - m * (len(pezzi) - 1)) // 2
+    for p in pezzi:
+        out.alpha_composite(p, (x, m + (h - p.height) // 2)); x += p.width + m
+    if f:
+        out.alpha_composite(f, ((w - f.width) // 2, h + 2 * m))
+    return out
+
+
+def gif_oggetto(fotogrammi: list[Image.Image]) -> list[Image.Image]:
+    out = []
+    for f in fotogrammi:
+        b = scacchiera(*f.size); b.alpha_composite(f); out.append(b.convert("RGB").quantize(255, dither=Image.Dither.NONE))
+    return out

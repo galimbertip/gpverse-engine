@@ -27,7 +27,7 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio. Non esiste 
 ```json
 { "mcpServers": { "gpverse-graphics": { "command": "python", "args": ["-m", "mcp_server.server"], "cwd": "/percorso/gpverse-engine" } } }
 ```
-Tool: `generate_character`, `generate_background`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
+Tool: `generate_character`, `generate_background`, `generate_object`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
 **REST**: `uvicorn api.main:app --port 8000` → OpenAPI su `/docs`, pagina di prova minima su `/debug`.
 ```bash
@@ -47,6 +47,17 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 | `palette`, `seed`, `riferimento_stile`, `cella` | coerenza tra asset: stessi valori = stessa famiglia grafica |
 
 Costo: stima teorica dal listino Cloudflare (neuroni per tessera 512×512), **non ancora verificata**: si misura con la prova minima.
+
+### generate_object
+| parametro | valori |
+|---|---|
+| `descrizione` | un solo oggetto: `pallone da calcio bianco e nero`, `porta da calcio con la rete` |
+| `vista` | `frontale` · `tre_quarti` · `laterale` · `dall_alto` |
+| `formato` | `auto` · `quadrato` (512×512) · `largo` · `alto` (costano il doppio) |
+| `rotazione` | 1 fermo · 8 · 12 · 16 fotogrammi di un giro completo (senza neuroni in più) |
+| `varianti`, `lato` | 1–4 versioni · lato più lungo dello sprite, 32–512 pixel |
+
+`python -m service.cli oggetto "pallone da calcio bianco e nero" --rotazione 12`
 
 ## Test
 ```bash

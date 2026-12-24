@@ -14,7 +14,7 @@ pre{background:#1f1d2b;padding:8px;overflow:auto;max-height:260px;border-radius:
 <h3>GPverse Graphics Service · prova</h3>
 <small id="ver">pagina di prova minima, non è il prodotto</small>
 <div class="r"><input id="k" type="password" placeholder="Chiave di accesso (GPVERSE_CHIAVE)" autocomplete="off"></div>
-<div class="r"><select id="tool" style="flex:0 0 auto"><option value="p">Personaggio</option><option value="s">Sfondo</option><option value="k">Kit UI</option></select></div>
+<div class="r"><select id="tool" style="flex:0 0 auto"><option value="p">Personaggio</option><option value="s">Sfondo</option><option value="o">Oggetto</option><option value="k">Kit UI</option></select></div>
 <textarea id="d">calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10</textarea>
 <div class="r">
   <select id="st"><option>cartoon</option><option>semirealistico</option><option>pixel</option><option>anime</option><option>fumetto</option><option>dipinto</option><option>chibi</option></select>
@@ -28,6 +28,12 @@ pre{background:#1f1d2b;padding:8px;overflow:auto;max-height:260px;border-radius:
   <select id="lv"><option value="3">3 livelli</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select>
   <select id="vs"><option value="laterale">tile: di lato</option><option value="dall_alto">tile: dall'alto</option></select>
 </div>
+<div class="r" id="opzO" style="display:none">
+  <select id="vo"><option value="frontale">vista: frontale</option><option value="tre_quarti">tre quarti</option><option value="laterale">laterale</option><option value="dall_alto">dall'alto</option></select>
+  <select id="fm"><option value="auto">formato: automatico</option><option value="quadrato">quadrato</option><option value="largo">largo</option><option value="alto">alto</option></select>
+  <select id="ro"><option value="1">fermo</option><option value="8">rotola: 8 fotogrammi</option><option value="12">rotola: 12</option><option value="16">rotola: 16</option></select>
+  <select id="va"><option value="1">1 versione</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+</div>
 <div class="r" id="opzK" style="display:none">
   <select id="mo"><option value="auto">superfici: automatiche</option><option value="chiaro">chiare</option><option value="scuro">scure</option></select>
   <input id="pa" style="flex:2" placeholder="palette facoltativa: #1fa34a, #ffc93c">
@@ -35,8 +41,8 @@ pre{background:#1f1d2b;padding:8px;overflow:auto;max-height:260px;border-radius:
 <div id="stato"></div><div id="q"></div><div id="out"></div>
 <script>
 const $ = s => document.querySelector(s);
-const testi = { p: 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10', s: 'stadio di calcio di notte con i riflettori accesi e il pubblico sugli spalti', k: 'gioco di calcio allegro' };
-$('#tool').onchange = () => { const v = $('#tool').value; $('#opzS').style.display = v === 's' ? 'flex' : 'none'; $('#opzK').style.display = v === 'k' ? 'flex' : 'none';
+const testi = { p: 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10', s: 'stadio di calcio di notte con i riflettori accesi e il pubblico sugli spalti', k: 'gioco di calcio allegro', o: 'pallone da calcio bianco e nero' };
+$('#tool').onchange = () => { const v = $('#tool').value; $('#opzS').style.display = v === 's' ? 'flex' : 'none'; $('#opzO').style.display = v === 'o' ? 'flex' : 'none'; $('#opzK').style.display = v === 'k' ? 'flex' : 'none';
   ['#an', '#fo', '#am'].forEach(x => $(x).style.display = v === 'p' ? '' : 'none'); $('#d').value = testi[$('#tool').value]; q(); };
 try { $('#k').value = localStorage.getItem('gpverse_chiave') || ''; } catch (e) {}
 fetch('/v1/info').then(r => r.json()).then(i => $('#ver').textContent = `${i.servizio} ${i.versione} · ${i.firma}`).catch(() => {});
@@ -46,29 +52,31 @@ const q = async () => {
     let stima = s.stima_personaggio;
     if ($('#tool').value === 's') stima = (await (await fetch(`/v1/stima_sfondo?tipo=${$('#tp').value}&livelli=${$('#lv').value}`)).json()).stima;
     if ($('#tool').value === 'k') stima = 0;
+    if ($('#tool').value === 'o') stima = (await (await fetch(`/v1/stima_oggetto?descrizione=${encodeURIComponent($('#d').value.slice(0, 200) || 'pallone')}&formato=${$('#fm').value}&varianti=${$('#va').value}`)).json()).stima;
     $('#q').innerHTML = `<small>contatore: ${s.neuroni_usati} neuroni oggi (si azzera al riavvio del server) · stima di questa richiesta ~${stima}</small>`;
   } catch (e) {}
 };
-q(); ['#an', '#fo', '#tp', '#lv'].forEach(x => $(x).onchange = q);
+q(); ['#an', '#fo', '#tp', '#lv', '#fm', '#va', '#d'].forEach(x => $(x).onchange = q);
 const dataUrl = f => `data:${f.tipo};base64,${f.dati_base64}`;
 $('#go').onclick = async () => {
   const k = $('#k').value.trim().replace(/^GPVERSE_CHIAVE\s*=\s*/, '').replace(/^["']|["']$/g, ''); try { localStorage.setItem('gpverse_chiave', k); } catch (e) {}
-  const tool = $('#tool').value, sfondo = tool === 's', kit = tool === 'k';
+  const tool = $('#tool').value, sfondo = tool === 's', kit = tool === 'k', ogg = tool === 'o';
   $('#out').innerHTML = ''; $('#stato').textContent = 'Genero… (se il server dormiva, la prima volta serve circa un minuto in più)';
   const t0 = Date.now();
   const corpo = kit ? { descrizione: $('#d').value, stile: $('#st').value, modo: $('#mo').value, palette: $('#pa').value.match(/#[0-9a-f]{6}/gi) }
+    : ogg ? { descrizione: $('#d').value, stile: $('#st').value, vista: $('#vo').value, formato: $('#fm').value, rotazione: +$('#ro').value, varianti: +$('#va').value }
     : sfondo ? { descrizione: $('#d').value, stile: $('#st').value, tipo: $('#tp').value, livelli: +$('#lv').value, vista: $('#vs').value }
                        : { descrizione: $('#d').value, stile: $('#st').value, angolazioni: +$('#an').value, fotogrammi: +$('#fo').value, animazione: $('#am').value };
   try {
-    const r = await fetch(kit ? '/v1/generate_ui_kit' : sfondo ? '/v1/generate_background' : '/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GPverse-Chiave': k }, body: JSON.stringify(corpo) });
+    const r = await fetch(kit ? '/v1/generate_ui_kit' : ogg ? '/v1/generate_object' : sfondo ? '/v1/generate_background' : '/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GPverse-Chiave': k }, body: JSON.stringify(corpo) });
     const j = await r.json();
     if (!r.ok) { $('#stato').textContent = `Errore ${r.status}: ${j.detail ? JSON.stringify(j.detail) : ''}` + (r.status === 401 ? ` (chiave inserita: ${k.length} caratteri)` : ''); return; }
     $('#stato').textContent = `Fatto in ${((Date.now() - t0) / 1000).toFixed(0)} s · ${j.metadati.generazione.neuroni} neuroni (stima) · seed ${j.metadati.seed}`;
-    const files = sfondo || kit ? j.file : { sprite_sheet: j.sprite_sheet, json_dati: j.json_dati, anteprima: j.anteprima, anteprima_gif: j.anteprima_gif, riferimento: j.riferimento, ritratto: j.ritratto };
+    const files = sfondo || kit || ogg ? j.file : { sprite_sheet: j.sprite_sheet, json_dati: j.json_dati, anteprima: j.anteprima, anteprima_gif: j.anteprima_gif, riferimento: j.riferimento, ritratto: j.ritratto };
     const nome = (c, f) => `${j.id}_${c}.${f.percorso.split('.').pop()}`;
     const link = Object.entries(files).map(([c, f]) => `<a download="${nome(c, f)}" href="${dataUrl(f)}">${c}</a>`).join(' · ');
     const imgs = kit ? `<img style="image-rendering:auto" src="${dataUrl(files.anteprima)}"><iframe id="demo" sandbox title="Pagina del kit" style="width:100%;height:900px;border:0;border-radius:8px;margin-top:8px"></iframe>`
-                        : sfondo ? Object.entries(files).filter(([c, f]) => (f.tipo || '').startsWith('image/')).sort(([a], [b]) => (b === 'anteprima_gif') - (a === 'anteprima_gif'))
+                        : sfondo || ogg ? Object.entries(files).filter(([c, f]) => (f.tipo || '').startsWith('image/')).sort(([a], [b]) => (b === 'anteprima_gif') - (a === 'anteprima_gif'))
                           .map(([c, f]) => `<div><small>${c}</small><img src="${dataUrl(f)}"></div>`).join('')
                         : `<img src="${dataUrl(j.anteprima_gif)}"><img src="${dataUrl(j.sprite_sheet)}"><img src="${dataUrl(j.anteprima)}">`;
     $('#out').innerHTML = `<p>Scarica: ${link} · <a href="#" id="zip">ZIP completo</a></p>${imgs}<pre>${JSON.stringify(j.metadati, null, 1).replace(/</g, '&lt;')}</pre>`;

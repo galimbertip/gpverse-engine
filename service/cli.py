@@ -1,5 +1,6 @@
 """CLI:  python -m service.cli personaggio "descrizione" [--stile cartoon] [--angolazioni 4] [--fotogrammi 4]
                                           [--animazione camminata] [--seed 7] [--palette "#141414,#f4f4f4"]
+       python -m service.cli oggetto "pallone da calcio bianco e nero" [--vista frontale] [--formato auto] [--rotazione 12] [--varianti 1] [--lato 256]
        python -m service.cli kit "gioco di calcio allegro" [--stile cartoon] [--palette "#1fa34a,#ffc93c"] [--modo scuro] [--icone cuore,moneta]
        python -m service.cli icona cuore [--stile pixel] [--colore "#e23b4a"] [--lato 64]
        python -m service.cli quota"""
@@ -11,7 +12,8 @@ import sys
 
 from . import NOME, VERSIONE
 from .character import generate_character
-from .models import RichiestaIcona, RichiestaKit, RichiestaPersonaggio
+from .models import RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio
+from .oggetti import generate_object
 from .quota import REGISTRO, PianoNonGratuito, QuotaEsaurita
 from .ui_kit import generate_icon, generate_ui_kit
 
@@ -24,6 +26,11 @@ def main(argv=None) -> int:
     p.add_argument("--stile", default="cartoon"); p.add_argument("--angolazioni", type=int, default=4, choices=[1, 2, 4, 8])
     p.add_argument("--fotogrammi", type=int, default=4); p.add_argument("--animazione", default="camminata")
     p.add_argument("--seed", type=int); p.add_argument("--palette"); p.add_argument("--riferimento-stile"); p.add_argument("--cella", type=int, default=128)
+    o = sub.add_parser("oggetto", help="generate_object")
+    o.add_argument("descrizione"); o.add_argument("--stile", default="cartoon"); o.add_argument("--vista", default="frontale", choices=["frontale", "tre_quarti", "laterale", "dall_alto"])
+    o.add_argument("--formato", default="auto", choices=["auto", "quadrato", "largo", "alto"]); o.add_argument("--varianti", type=int, default=1)
+    o.add_argument("--rotazione", type=int, default=1, choices=[1, 8, 12, 16]); o.add_argument("--lato", type=int, default=256)
+    o.add_argument("--seed", type=int); o.add_argument("--palette"); o.add_argument("--riferimento-stile")
     k = sub.add_parser("kit", help="generate_ui_kit (zero neuroni)")
     k.add_argument("descrizione"); k.add_argument("--stile", default="cartoon"); k.add_argument("--palette"); k.add_argument("--icone"); k.add_argument("--seed", type=int)
     k.add_argument("--modo", default="auto", choices=["auto", "chiaro", "scuro"])
@@ -43,6 +50,16 @@ def main(argv=None) -> int:
         except ValueError as e:
             print(f"ERRORE — {e}", file=sys.stderr); return 2
         print(json.dumps({n: f.percorso for n, f in r.file.items()}, indent=1, ensure_ascii=False))
+        return 0
+    if a.cmd == "oggetto":
+        try:
+            r = generate_object(RichiestaOggetto(descrizione=a.descrizione, stile=a.stile, vista=a.vista, formato=a.formato, varianti=a.varianti, rotazione=a.rotazione,
+                                                 lato=a.lato, seed=a.seed, palette=a.palette.split(",") if a.palette else None, riferimento_stile=a.riferimento_stile))
+        except (QuotaEsaurita, PianoNonGratuito) as e:
+            print(f"STOP — {e}", file=sys.stderr); return 2
+        except (RuntimeError, ValueError) as e:
+            print(f"ERRORE — {e}", file=sys.stderr); return 2
+        print(json.dumps({**{n: f.percorso for n, f in r.file.items()}, "neuroni": r.metadati["generazione"]["neuroni"], "quota_rimasta": r.quota["neuroni_rimasti"]}, indent=1, ensure_ascii=False))
         return 0
     try:
         req = RichiestaPersonaggio(descrizione=a.descrizione, stile=a.stile, angolazioni=a.angolazioni, fotogrammi=a.fotogrammi, animazione=a.animazione,
