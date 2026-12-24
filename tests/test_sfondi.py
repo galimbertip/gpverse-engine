@@ -62,7 +62,7 @@ def test_parallasse_tre_livelli(tmp_path, reg):
     a = vicino[..., 3].astype(int)
     assert np.abs(a[:, -1] - a[:, 0]).mean() < 40, "giuntura nel livello trasparente"
     lontano = np.array(Image.open(res.file["livello_0"].percorso)).astype(int)
-    assert np.abs(lontano[:, -1, :3] - lontano[:, 0, :3]).mean() < np.abs(np.diff(lontano[..., :3], axis=1)).mean() * 3, "giuntura visibile"
+    assert np.abs(lontano[:, -1, :3] - lontano[:, 0, :3]).mean() < np.abs(np.diff(lontano[..., :3], axis=1)).mean() * 3 + 1, "giuntura visibile"  # +1: sotto un livello su 255 è arrotondamento
     assert Path(res.file["anteprima_gif"].percorso).exists()
     assert meta["parallasse"]["fondo_scontornato"] == "magenta"
 

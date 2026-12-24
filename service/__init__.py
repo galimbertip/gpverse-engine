@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.4.1"
+VERSIONE = "V.0.5.0"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,12 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.5.0": [
+        "Nuovo strumento generate_ui_kit: bottoni con tutti gli stati, finestre, pannelli, barre, inventario, campi e 50 icone, in 7 stili",
+        "Nuovo strumento generate_icon: una singola icona SVG",
+        "Pezzi SVG e PNG con margini 9-slice per i motori di gioco, CSS e pagina HTML pronti per il web",
+        "Zero neuroni: kit e icone sono procedurali e non consumano la quota",
+    ],
     "V.0.4.1": ["Livello lontano senza immagini fantasma al punto di ripetizione",
                 "Livello lontano solo cielo e orizzonte; livello vicino con elementi grandi in primo piano e senza veicoli"],
     "V.0.4.0": [

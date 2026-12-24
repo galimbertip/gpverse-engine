@@ -79,3 +79,28 @@ def test_sfondo_rest_e_mcp(client):
     c = client.post("/mcp", json={"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                   "params": {"name": "generate_background", "arguments": {"descrizione": "erba", "tipo": "tile"}}}, headers=hm).json()
     assert [x["type"] for x in c["result"]["content"]] == ["text", "image", "image"], c
+
+
+def test_kit_e_icona_rest_e_mcp(client):
+    h = {"X-GPverse-Chiave": CHIAVE}
+    for u in ("generate_ui_kit", "generate_icon"):
+        assert client.post(f"/v1/{u}", json={"descrizione": "calcio", "nome": "cuore"}).status_code == 401
+    prima = client.get("/v1/quota").json()["neuroni_usati"]
+    r = client.post("/v1/generate_ui_kit", json={"descrizione": "calcio", "icone": ["cuore"]}, headers=h)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert base64.b64decode(j["file"]["anteprima"]["dati_base64"])[:4] == b"\x89PNG"
+    z = client.get(f"/v1/lavori/{j['id']}.zip", headers=h)
+    assert z.content[:2] == b"PK" and b"bottone_primario_normale@2x.png" in z.content
+    assert client.post("/v1/generate_ui_kit", json={"descrizione": "calcio", "icone": ["inesistente"]}, headers=h).status_code == 422
+    assert client.post("/v1/generate_icon", json={"nome": "cuore"}, headers=h).json()["svg"].startswith("<svg")
+    assert client.post("/v1/generate_icon", json={"nome": "qqqq"}, headers=h).status_code == 422
+    assert "cuore" in client.get("/v1/icone").json()
+    assert client.get("/v1/quota").json()["neuroni_usati"] == prima
+    hm = {**h, "Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+    def chiama(nome, arg):
+        return client.post("/mcp", json={"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": nome, "arguments": arg}}, headers=hm).json()["result"]["content"]
+    assert [x["type"] for x in chiama("generate_ui_kit", {"descrizione": "calcio"})] == ["text", "text", "text", "image"]
+    assert [x["type"] for x in chiama("generate_icon", {"nome": "cuore"})] == ["text", "image"]
+    assert "Icone disponibili" in chiama("generate_icon", {"nome": "qqqq"})[0]["text"]

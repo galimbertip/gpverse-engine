@@ -2,17 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
-
-
-
-
-
-
-
-
-
-
-
+## V.0.5.0 — 2026-12-24
+- `generate_ui_kit` (MCP, REST `/v1/generate_ui_kit`, CLI `kit`, pagina di prova): design system con colori per ruolo ricavati da tema, colori nominati o palette; testi scelti per contrasto
+  - `kit.html`, `kit.css`, `icone.svg` per il web; `svg/` e `png/` con margini 9-slice per i giochi; `kit.json` con colori, misure, contrasti ed esempi
+  - 7 stili, gli stessi nomi di personaggi e sfondi
+- `generate_icon` (MCP, REST `/v1/generate_icon`, CLI `icona`) e `/v1/icone` con i nomi disponibili: 50 icone con nomi italiani e inglesi
+- Procedurale: zero neuroni, funziona anche a quota finita. Nuova dipendenza `resvg-py` per i PNG
+- Test della parallasse: tollerati salti sotto un livello di colore su 255 (arrotondamenti delle versioni recenti di Pillow/NumPy)
 
 ## V.0.4.1 — 2026-12-24
 - Parallasse: anche il livello lontano usa il miglior punto di taglio (la dissolvenza larga sovrapponeva i riflettori agli spalti)

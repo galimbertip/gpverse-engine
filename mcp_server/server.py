@@ -23,8 +23,10 @@ from mcp.server.mcpserver.utilities.types import Image as ImmagineMCP  # noqa: E
 from service import NOME, NOVITA, VERSIONE  # noqa: E402
 from service.character import generate_character as _genera_personaggio, stima_neuroni  # noqa: E402
 from service.background import generate_background as _genera_sfondo  # noqa: E402
-from service.models import RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
+from service.icone import ICONE  # noqa: E402
+from service.models import RichiestaIcona, RichiestaKit, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
+from service.ui_kit import generate_icon as _genera_icona, generate_ui_kit as _genera_kit  # noqa: E402
 
 mcp = MCPServer(
     name="gpverse-graphics",
@@ -124,6 +126,50 @@ def generate_background(
     return [json.dumps(riassunto, ensure_ascii=False, indent=1), *immagini]
 
 
+@mcp.tool(description=(
+    "Genera un kit di interfaccia coerente per un gioco o un'app: bottoni con tutti gli stati, pannelli, finestre, barre, caselle inventario, "
+    "campi, interruttori e icone. Restituisce il CSS pronto, lo sprite SVG delle icone, esempi HTML, i colori per ruolo e l'anteprima; "
+    "nello ZIP ci sono anche i pezzi SVG e PNG con i margini 9-slice per i motori di gioco. Procedurale: NON consuma quota. "
+    "Usa lo stesso stile di personaggi e sfondi."
+))
+def generate_ui_kit(
+    descrizione: str,
+    stile: str = "cartoon",
+    palette: list[str] | None = None,
+    modo: str = "auto",
+    icone: list[str] | None = None,
+    seed: int | None = None,
+) -> list:
+    """descrizione: es. 'gioco di calcio allegro' (tema e colori dalle parole riconosciute). stile: cartoon | semirealistico | pixel | anime | fumetto | dipinto | chibi.
+    palette: colori #rrggbb, hanno la precedenza. modo: auto | chiaro | scuro. icone: solo quelle che servono (accorcia la risposta); vuoto = tutte."""
+    try:
+        r = _genera_kit(RichiestaKit(descrizione=descrizione, stile=stile, palette=palette, modo=modo, icone=icone, seed=seed))
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    m = r.metadati
+    riassunto = {"id": r.id, "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None,
+                 "nota_zip": "Lo ZIP resta scaricabile solo finché il server è acceso; serve la stessa chiave di accesso.",
+                 "cartella_sul_server": str(Path(r.file["css"].percorso).parent), "neuroni_usati": 0,
+                 **{k: m[k] for k in ("tema", "colori_da", "modo", "stile", "colori", "contrasti", "esempi_html", "uso", "icone", "componenti")},
+                 "note": m["generazione"]["note"]}
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1),
+            "/* kit.css */\n" + Path(r.file["css"].percorso).read_text(encoding="utf-8"),
+            "<!-- icone.svg: incollare una volta nel body -->\n" + Path(r.file["icone_sprite"].percorso).read_text(encoding="utf-8"),
+            ImmagineMCP(path=r.file["anteprima"].percorso)]
+
+
+@mcp.tool(description=("Restituisce una singola icona SVG nello stile scelto, senza consumare quota. Se il nome non esiste risponde con l'elenco: non inventa disegni. "
+                       "Icone: " + ", ".join(ICONE)))
+def generate_icon(nome: str, stile: str = "cartoon", colore: str | None = None, colore_linea: str | None = None, lato: int = 64) -> list:
+    """nome: in italiano o inglese, es. 'cuore' o 'settings'. colore: riempimento #rrggbb. colore_linea: contorno #rrggbb. lato: pixel dell'SVG."""
+    try:
+        r = _genera_icona(RichiestaIcona(nome=nome, stile=stile, colore=colore, colore_linea=colore_linea, lato=lato))
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    return [r.svg, ImmagineMCP(path=r.file["anteprima"].percorso)]
+
+
 def generate_character_impl(req: RichiestaPersonaggio):
     return _genera_personaggio(req)
 
@@ -140,7 +186,7 @@ def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
 
 @mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
 def service_info() -> dict:
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "quota_status", "service_info"]}
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
 
 
 def main() -> None:

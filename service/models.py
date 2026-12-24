@@ -1,6 +1,7 @@
 """Tipi di ingresso e uscita dei tool (usati da MCP, REST e CLI: un solo contratto)."""
 from __future__ import annotations
 
+import re
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
@@ -79,5 +80,56 @@ class RisultatoSfondo(BaseModel):
     ok: bool = True
     id: str
     file: dict[str, FileAsset] = Field(..., description="livello_0 … (dal più lontano), oppure texture / scena, più anteprima, anteprima_gif e json")
+    metadati: dict
+    quota: dict
+
+
+def _esadecimale(c: str) -> str:
+    if not re.fullmatch(r"#[0-9a-fA-F]{6}", c):
+        raise ValueError(f"colore non valido: {c} (usa #rrggbb)")
+    return c.lower()
+
+
+class RichiestaKit(BaseModel):
+    descrizione: str = Field(..., min_length=3, max_length=300, description="A cosa serve il kit, es. 'gioco di calcio allegro' o 'app gestionale blu'. Tema e colori si ricavano dalle parole riconosciute")
+    stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi: cartoon, semirealistico, pixel, anime, fumetto, dipinto, chibi")
+    palette: Optional[list[str]] = Field(None, min_length=1, max_length=12, description="Colori #rrggbb da rispettare (ha la precedenza sulla descrizione)")
+    modo: Literal["auto", "chiaro", "scuro"] = Field("auto", description="Superfici chiare o scure")
+    icone: Optional[list[str]] = Field(None, max_length=60, description="Solo queste icone (nomi in italiano o inglese); vuoto = tutte")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 1, description="Piccola variazione ripetibile dell'accento; vuoto o 0 = nessuna variazione")
+
+    @field_validator("palette")
+    @classmethod
+    def _colori(cls, v):
+        return [_esadecimale(c) for c in v] if v else v
+
+
+class RisultatoKit(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="html, css, icone_sprite, anteprima, json")
+    svg: dict[str, FileAsset] = Field(..., description="Un SVG per ogni componente e per ogni icona (icona_nome)")
+    metadati: dict
+    quota: dict
+
+
+class RichiestaIcona(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=60, description="Nome in italiano o inglese, es. 'cuore', 'settings'")
+    stile: str = Field("cartoon", description="Stesso preset del kit")
+    colore: Optional[str] = Field(None, description="Riempimento #rrggbb")
+    colore_linea: Optional[str] = Field(None, description="Contorno #rrggbb")
+    lato: int = Field(64, ge=16, le=1024, description="Lato dell'SVG in pixel")
+
+    @field_validator("colore", "colore_linea")
+    @classmethod
+    def _colore(cls, v):
+        return _esadecimale(v) if v else v
+
+
+class RisultatoIcona(BaseModel):
+    ok: bool = True
+    id: str
+    svg: str = Field(..., description="Codice SVG pronto da incollare")
+    file: dict[str, FileAsset]
     metadati: dict
     quota: dict

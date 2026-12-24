@@ -27,7 +27,7 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio. Non esiste 
 ```json
 { "mcpServers": { "gpverse-graphics": { "command": "python", "args": ["-m", "mcp_server.server"], "cwd": "/percorso/gpverse-engine" } } }
 ```
-Tool: `generate_character`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
+Tool: `generate_character`, `generate_background`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
 **REST**: `uvicorn api.main:app --port 8000` → OpenAPI su `/docs`, pagina di prova minima su `/debug`.
 ```bash
@@ -83,3 +83,23 @@ MCP remoto per Claude Code (`.mcp.json` del progetto che usa il servizio; la chi
 | `scena` | `scena.png`, un'unica immagine |
 
 Uso dei livelli: disegnali in ordine, sposta ciascuno di `spostamento_camera × fattore_parallasse` e ripetilo ogni `larghezza_ciclo` pixel.
+
+## generate_ui_kit e generate_icon (zero neuroni)
+Procedurali (SVG/CSS): non chiamano Cloudflare e funzionano anche a quota finita.
+
+| parametro | valori |
+|---|---|
+| `descrizione` | es. `gioco di calcio allegro`, `app gestionale blu`: temi e colori si ricavano dalle parole riconosciute; il JSON dice quali |
+| `stile` | gli stessi preset dei personaggi; un testo libero non riconosciuto usa `cartoon` e lo segnala |
+| `palette` | colori `#rrggbb`: ha la precedenza sulla descrizione |
+| `modo` | `auto` · `chiaro` · `scuro` |
+| `icone` | solo le icone indicate; vuoto = tutte |
+
+- **Web:** `kit.css` + `icone.svg` (da incollare una volta nel `<body>`), `class="gp"` sul contenitore; `kit.html` mostra tutto.
+- **Giochi:** `svg/` e `png/` (@2x), senza testo. In `kit.json` `nove_fette` = margini sinistra, alto, destra, basso da tenere fissi quando si allunga il pezzo.
+- **Icona singola:** `generate_icon(nome, stile, colore, colore_linea, lato)`; nomi su `/v1/icone`. Un nome sconosciuto dà errore con l'elenco.
+
+```bash
+python -m service.cli kit "gioco di calcio allegro" --stile cartoon
+python -m service.cli icona cuore --stile pixel
+```
