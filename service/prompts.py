@@ -16,16 +16,22 @@ STILI = {
 STILE_PREDEFINITO = "cartoon"
 
 # viste: (nome, testo per il modello, specchiata_di)
+# viste: (nome, testo per il modello, specchiata_di). Testi rigidi: il modello tende a girare il personaggio di tre quarti.
+_F = "front view: walking straight toward the viewer, chest and face squarely facing the camera, both shoulders equally visible, symmetrical, not turned sideways"
+_L = "strict side profile: walking toward the LEFT edge of the image, nose, chest and toes pointing left, only one eye visible, shirt number not visible"
+_B = "back view: walking straight away from the viewer, only the back of the head and the back of the shirt visible, face not visible"
+_FL = "three-quarter front view: body turned halfway toward the LEFT edge of the image, walking diagonally toward the viewer and to the left, face partly visible"
+_BL = "three-quarter back view: body turned away from the viewer and halfway toward the LEFT edge of the image, back of the head visible, face not visible"
 VISTE = {
-    1: [("fronte", "front view, facing the viewer", None)],
-    2: [("fronte", "front view, facing the viewer", None), ("retro", "back view, seen from behind", None)],
-    4: [("fronte", "front view, facing the viewer", None), ("sinistra", "side view, full profile facing left", None),
-        ("destra", None, "sinistra"), ("retro", "back view, seen from behind", None)],
-    8: [("fronte", "front view, facing the viewer", None), ("fronte_sinistra", "three-quarter view, body turned toward the left", None),
-        ("fronte_destra", None, "fronte_sinistra"), ("sinistra", "side view, full profile facing left", None),
-        ("destra", None, "sinistra"), ("retro_sinistra", "three-quarter back view, turned away toward the left", None),
-        ("retro_destra", None, "retro_sinistra"), ("retro", "back view, seen from behind", None)],
+    1: [("fronte", _F, None)],
+    2: [("fronte", _F, None), ("retro", _B, None)],
+    4: [("fronte", _F, None), ("sinistra", _L, None), ("destra", None, "sinistra"), ("retro", _B, None)],
+    8: [("fronte", _F, None), ("fronte_sinistra", _FL, None), ("fronte_destra", None, "fronte_sinistra"), ("sinistra", _L, None),
+        ("destra", None, "sinistra"), ("retro_sinistra", _BL, None), ("retro_destra", None, "retro_sinistra"), ("retro", _B, None)],
 }
+# viste in cui il viso guarda verso sinistra: il servizio controlla la direzione e, se serve, specchia
+GUARDA_A_SINISTRA = {"sinistra", "fronte_sinistra"}
+
 
 ANIMAZIONI = {
     "fermo": ("idle breathing animation", "standing relaxed with tiny breathing differences between frames"),
@@ -79,11 +85,12 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
                 chiave: str = "verde") -> str:
     nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
     return " ".join(x for x in [
-        f"Game sprite sheet: the exact same character as in image 0 ({descr_en}), same face, hair, outfit, colors and proportions.",
+        f"Game sprite sheet, camera angle for ALL frames: {vista}.",
+        f"The exact same character as in image 0 ({descr_en}), same face, hair, outfit, colors and proportions, but seen from this camera angle.",
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
-        f"Every frame: {vista}.",
+        f"Every frame uses the same camera angle: {vista}.",
         "In the art style of image 1." if con_stile_ref else "",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
     ] if x)

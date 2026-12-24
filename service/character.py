@@ -25,9 +25,9 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
-from .imaging import anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
+from .imaging import orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -121,7 +121,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     rif_rgba = ritaglia(rif_rgba, 0.02)
 
     # 3. righe di pose
-    righe_per_vista, metodi_sep, prompts_righe = {}, {}, {}
+    righe_per_vista, metodi_sep, prompts_righe, direzioni = {}, {}, {}, {}
     refs_modello = [_su_fondo(rif_rgba, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
     for nome, testo_vista, specchio in VISTE[req.angolazioni]:
         if specchio:
@@ -144,6 +144,9 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             frames += fs
             metodi_sep[nome] = metodo
             prompts_righe[nome] = p
+        if nome in GUARDA_A_SINISTRA and req.fotogrammi >= 1:
+            frames, info_dir = orienta_profilo(frames)
+            direzioni[nome] = info_dir
         righe_per_vista[nome] = frames
     for nome, _, specchio in VISTE[req.angolazioni]:
         if specchio:
@@ -185,7 +188,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         "angolazioni": [{"nome": n, "riga": i, "specchiata_da": s} for i, (n, _, s) in enumerate(VISTE[req.angolazioni])],
         "fotogrammi": [{"angolazione": ordine[r], "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r in range(len(righe)) for f in range(len(righe[r]))],
         "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": g.modello, "prompt_riferimento": p_rif, "prompt_righe": prompts_righe,
-                        "scontorno": metodo_sc, "fondo": chiave, "separazione_fotogrammi": metodi_sep, "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
+                        "scontorno": metodo_sc, "fondo": chiave, "controllo_direzione": direzioni, "separazione_fotogrammi": metodi_sep, "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
     }
     jp = out / "sprite_sheet.json"
     jp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")

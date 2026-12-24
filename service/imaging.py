@@ -184,6 +184,47 @@ def separa_fotogrammi(riga: Image.Image, n: int) -> tuple[list[Image.Image], str
     return frames, metodo
 
 
+# ---- direzione dei profili ---------------------------------------------------------------------
+def _testa(f: Image.Image, quota: float = 0.2) -> np.ndarray:
+    a = np.array(f.convert("RGBA"))
+    ys = np.nonzero(a[..., 3].max(axis=1) > 40)[0]
+    if len(ys) == 0:
+        return a[:1]
+    y0 = ys[0]
+    return a[y0:y0 + max(4, int((ys[-1] - y0) * quota))]
+
+
+def direzione_viso(f: Image.Image) -> float:
+    """< 0: il viso guarda a sinistra, > 0: a destra (zona della testa: parte chiara = viso, scura = capelli)."""
+    t = _testa(f)
+    m = t[..., 3] > 128
+    if m.sum() < 20:
+        return 0.0
+    lum = (0.299 * t[..., 0] + 0.587 * t[..., 1] + 0.114 * t[..., 2])
+    soglia = np.median(lum[m])
+    yy, xx = np.nonzero(m)
+    chiari, scuri = lum[yy, xx] > soglia, lum[yy, xx] <= soglia
+    if chiari.sum() < 5 or scuri.sum() < 5:
+        return 0.0
+    return float((xx[chiari].mean() - xx[scuri].mean()) / max(1, t.shape[1]))
+
+
+def orienta_profilo(frames: list[Image.Image], minimo: float = 0.01) -> tuple[list[Image.Image], dict]:
+    """Riga di profilo che deve guardare a sinistra: ogni fotogramma il cui viso guarda a destra viene
+    specchiato. Se un fotogramma è incerto (punteggio quasi zero) segue la maggioranza della riga."""
+    from PIL import ImageOps
+    punti = [direzione_viso(f) for f in frames]
+    riga = sum(punti)
+    out, girati = [], 0
+    for f, p in zip(frames, punti):
+        verso = p if abs(p) >= minimo else riga
+        if verso > 0:
+            out.append(ImageOps.mirror(f)); girati += 1
+        else:
+            out.append(f)
+    return out, {"punteggi_direzione": [round(p, 3) for p in punti], "fotogrammi_specchiati": girati}
+
+
 # ---- foglio sprite ----------------------------------------------------------------------------
 def componi_foglio(righe: list[list[Image.Image]], cella: tuple[int, int]) -> tuple[Image.Image, dict]:
     """righe[angolo][fotogramma] → foglio unico. Stessa scala per tutti i fotogrammi, piedi sulla

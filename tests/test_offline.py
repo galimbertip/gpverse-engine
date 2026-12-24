@@ -189,3 +189,23 @@ def test_separazione_figure_che_si_toccano():
     assert len(fs) == 4
     larg = [f.width for f in fs]
     assert max(larg) - min(larg) < 100, larg
+
+
+def test_profilo_girato_dalla_parte_giusta():
+    """Testa con viso chiaro e capelli scuri: i fotogrammi che guardano a destra vengono specchiati."""
+    from service.imaging import orienta_profilo
+
+    def figura(guarda_sinistra: bool) -> Image.Image:
+        f = Image.new("RGBA", (80, 200), (0, 0, 0, 0))
+        d = ImageDraw.Draw(f)
+        d.rectangle((20, 5, 60, 45), fill=(20, 20, 20, 255))                       # capelli
+        viso = (20, 15, 42, 45) if guarda_sinistra else (38, 15, 60, 45)
+        d.rectangle(viso, fill=(200, 150, 110, 255))                                 # viso dalla parte dello sguardo
+        d.rectangle((25, 45, 55, 195), fill=(240, 240, 240, 255))
+        return f
+
+    fs = [figura(False), figura(True), figura(False), figura(True)]
+    out, info = orienta_profilo(fs)
+    assert info["fotogrammi_specchiati"] == 2
+    from service.imaging import direzione_viso
+    assert all(direzione_viso(f) < 0 for f in out)

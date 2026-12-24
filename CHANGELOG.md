@@ -4,6 +4,11 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.3 — 2026-12-24
+- Prompt delle viste più rigidi; angolazione indicata per prima nel prompt
+- Controllo della direzione nelle righe di profilo (viso chiaro / capelli scuri nella zona della testa), con specchiatura per fotogramma
+- Costo FLUX.2 klein calibrato: fattore 2,3 sul listino (dashboard del 24/12: 1.370 neuroni contro ~660 stimati)
 ## V.0.3.2 — 2026-12-24
 - Fondo "green screen" (magenta per personaggi verdi) e scontorno a chiave di colore con rimozione dell'alone
 - Separazione dei fotogrammi: taglio nel punto con meno figura, rimozione dei pezzi delle figure vicine

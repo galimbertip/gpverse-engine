@@ -7,6 +7,7 @@ supererebbe il tetto (9.000 per default). Non esiste alcun ripiego su fornitori 
 from __future__ import annotations
 
 import json
+import os
 import math
 import threading
 from datetime import datetime, timedelta, timezone
@@ -28,9 +29,15 @@ def tessere(w: int, h: int) -> int:
     return math.ceil(w / 512) * math.ceil(h / 512)
 
 
+# Il listino dice 26.05 neuroni per tessera 512×512 in uscita e 5.37 per tessera in ingresso, ma la
+# dashboard Cloudflare del 24/12/2026 ha segnato circa 2-2,3 volte tanto (1.370 neuroni contro ~660 stimati
+# per 1 immagine di prova + 2 personaggi). Finché non capiamo il perché, la stima usa il fattore misurato
+# (per eccesso: meglio fermarsi un po' prima che sbattere contro il limite).
+FATTORE_KLEIN = float(os.getenv("GPVERSE_FATTORE_COSTO", "2.3"))
+
+
 def costo_klein4b(w: int, h: int, riferimenti: list[tuple[int, int]] = ()) -> float:
-    # 26.05 neuroni per tessera 512×512 in uscita, 5.37 per tessera in ingresso
-    return 26.05 * tessere(w, h) + sum(5.37 * tessere(a, b) for a, b in riferimenti)
+    return FATTORE_KLEIN * (26.05 * tessere(w, h) + sum(5.37 * tessere(a, b) for a, b in riferimenti))
 
 
 def costo_schnell(w: int, h: int, passi: int = 4) -> float:
