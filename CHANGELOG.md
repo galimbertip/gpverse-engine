@@ -6,6 +6,9 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.5 — 2026-12-24
+- Prompt: vestiti e scarpe senza stemmi, toppe, emblemi o loghi, detto in positivo e accanto alla descrizione (FLUX non ha prompt negativo)
 ## V.0.3.4 — 2026-12-24
 - Righe di profilo: riconoscimento dei fotogrammi frontali (sagoma simmetrica e spalle larghe rispetto alla riga), rigenerazione di quel solo fotogramma con un fotogramma buono come esempio; se fallisce, copia della stessa fase a metà ciclo
 - Prompt: acconciatura, volume e lunghezza dei capelli identici al riferimento

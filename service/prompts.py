@@ -47,7 +47,10 @@ ANIMAZIONI = {
 # (anche quello chiuso tra le gambe) senza toccare bianchi e neri del personaggio.
 CHIAVI = {"verde": ("pure bright green", (0, 255, 0)), "magenta": ("pure bright magenta", (255, 0, 255))}
 _VERDE_NEL_SOGGETTO = re.compile(r"\b(green|verd[eiao]|lime|smeraldo|emerald|olive green|teal)\b", re.I)
-EXTRA = "no floor, no shadow, no text, no watermark, no frame, no logos, no brand marks, plain unbranded clothing and shoes"
+EXTRA = "no floor, no shadow, no text, no watermark, no frame"
+# FLUX non ha il prompt negativo: lo dico in positivo e vicino alla descrizione dei vestiti, non in fondo
+VESTITI_SENZA_MARCHI = ("All clothing and shoes are completely plain and unbranded: no badges, no crests, no emblems, no patches, "
+                        "no sponsor or manufacturer logos, no symbols of any kind; any shirt shows only its own colors, pattern and number")
 
 
 def scegli_chiave(*testi: str) -> str:
@@ -75,7 +78,7 @@ def stile_testo(stile: str | None) -> str:
 
 def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None, chiave: str = "verde") -> str:
     return ", ".join(x for x in [
-        f"Full body character design of {descr_en}",
+        f"Full body character design of {descr_en}", VESTITI_SENZA_MARCHI,
         "standing in a neutral pose with a small gap between the legs and the arms slightly away from the body, front view, entire figure visible from head to shoes, centered",
         stile_testo(stile), palette_testo(palette), sfondo(chiave),
     ] if x)
@@ -87,6 +90,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
     return " ".join(x for x in [
         f"Game sprite sheet, camera angle for ALL frames: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), same face, outfit, colors and proportions, and the identical hairstyle with the same hair volume, length and texture as in image 0 seen from every side, but seen from this camera angle.",
+        VESTITI_SENZA_MARCHI + ".",
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
@@ -126,6 +130,7 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
     return " ".join(x for x in [
         f"Single game sprite frame, camera angle: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), identical hairstyle and hair volume, drawn exactly from the same camera angle and in the same direction as the figure in image 1.",
+        VESTITI_SENZA_MARCHI + ".",
         f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi}).",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
     ] if x)
