@@ -12,6 +12,14 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.4.0 — 2026-12-24
+- `generate_background` (MCP, REST `/v1/generate_background`, pagina di prova)
+  - parallasse: livello lontano opaco reso ciclico con dissolvenza dei bordi; livelli vicini su fondo magenta (verde se la scena è rosa/viola), scontornati e resi ciclici con il miglior punto di taglio (niente oggetti fantasma)
+  - tile: texture 512 generata con una sola tessera, bordi fusi in entrambe le direzioni, ridimensionamento che conserva la ripetizione
+  - scena: immagine singola vuota, pronta per i personaggi
+- JSON `sfondo.json` con livelli, fattori di parallasse, larghezze di ciclo, palette, seed e istruzioni d'uso
+- Anteprime: GIF dello scorrimento, griglia 3×3 per le texture
 ## V.0.3.10 — 2026-12-24
 - Viste di fronte e di spalle: fotogrammi di profilo riconosciuti (spalle strette rispetto alla riga e al riferimento) e rifatti
 - Viste di profilo: soglia di simmetria più sensibile per i fotogrammi girati a tre quarti verso la camera

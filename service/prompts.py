@@ -148,3 +148,77 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
         f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi}).",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
     ] if x)
+
+
+# ---- sfondi ---------------------------------------------------------------------------------
+SISTEMA_TRADUZIONE_SCENA = (
+    "You turn a description of a place, a game level background or a material written in Italian into a short English visual "
+    "description for an image generator. Keep every concrete visual detail: place, time of day, weather, season, colors, materials, "
+    "architecture, vegetation, mood. Do not add characters or people. Do not invent new details. "
+    "Answer with the description only, one line, no quotes, no preface."
+)
+_ROSA_NELLA_SCENA = re.compile(r"\b(pink|magenta|fuchsia|purple|violet|rosa|fucsia|viola|lilla|ciclamino)\b", re.I)
+
+
+def chiave_sfondo(*testi: str) -> str:
+    """Per gli sfondi il fondo da togliere è magenta (prati e alberi sono verdi), verde se la scena ha rosa o viola."""
+    return "verde" if any(t and _ROSA_NELLA_SCENA.search(t) for t in testi) else "magenta"
+
+
+_NESSUNO = "no characters, no people, no animals in the foreground, no text, no letters, no logos, no UI, no watermark, no frame"
+RUOLI_LIVELLO = {
+    "lontano": "Only the sky and the far horizon: distant skyline, far mountains or far landscape, nothing close to the viewer",
+    "lontano_medio": "Only far-middle elements such as distant hills, far buildings or far tree lines",
+    "medio": "Only middle-distance elements such as buildings, stands, trees or hills, whatever fits the scene",
+    "vicino": "Only the closest foreground elements such as a ground strip, grass, fences, rocks or small props, whatever fits the scene, low and along the bottom",
+}
+
+
+NOMI_LIVELLO_EN = {"lontano": "Far background", "lontano_medio": "Far-middle parallax", "medio": "Middle-ground parallax", "vicino": "Foreground parallax"}
+STILI_SFONDO = {
+    "cartoon": "2D game background art, clean bold dark outlines, flat cel shading with two tones, vibrant saturated colors, polished mobile game look",
+    "semirealistico": "semi-realistic painted game background, detailed, soft natural lighting, crisp edges",
+    "pixel": "pixel art game background, 16-bit SNES era style, crisp hard pixels, limited palette, no anti-aliasing",
+    "anime": "anime style background art, clean lines, cel shading, luminous colors",
+    "fumetto": "comic book style background, bold ink lines, flat colors, subtle halftone shading",
+    "dipinto": "hand-painted storybook background, soft gouache textures, warm light",
+    "chibi": "cute colorful 2D game background, simple rounded shapes, clean outlines, flat colors",
+}
+
+
+def stile_sfondo(stile: str | None) -> str:
+    s = (stile or STILE_PREDEFINITO).strip()
+    return STILI_SFONDO.get(s.lower(), s)
+
+
+def ruoli_per_livelli(n: int) -> list[str]:
+    return {1: ["lontano"], 2: ["lontano", "vicino"], 3: ["lontano", "medio", "vicino"], 4: ["lontano", "lontano_medio", "medio", "vicino"]}[n]
+
+
+def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool) -> str:
+    base = f"{NOMI_LIVELLO_EN[ruolo]} layer of a 2D side-scrolling game level: {scena_en}."
+    if ruolo == "lontano":
+        corpo = [RUOLI_LIVELLO[ruolo] + ", wide panoramic view filling the whole image, flat even lighting, continues seamlessly to the left and to the right."]
+    else:
+        nome = CHIAVI[chiave][0]
+        corpo = [RUOLI_LIVELLO[ruolo] + ", standing on the bottom edge of the image and spread across its whole width, continuing seamlessly to the left and to the right.",
+                 f"Everything above and between them is a flat solid {nome} chroma key background: no sky, no gradient, no clouds, nothing else in the {nome.split()[-1]} area.",
+                 "Same art style, colors and lighting as image 0, which shows the far background of the same level."]
+    return " ".join(x for x in [base, *corpo, "In the art style of the last reference image." if con_stile_ref else "",
+                                stile_sfondo(stile) + ".", palette_testo(palette), _NESSUNO + "."] if x)
+
+
+def prompt_tile(scena_en: str, vista: str, stile: str, palette: list[str] | None, con_stile_ref: bool) -> str:
+    v = ("seen from directly above (top-down), like a floor or ground surface" if vista == "dall_alto"
+         else "seen from the side as a cross-section of the ground, like the earth block of a 2D platform game")
+    return " ".join(x for x in [
+        f"Seamless tileable texture for a 2D game, {v}: {scena_en}.",
+        "The pattern fills the entire square edge to edge with even lighting, no vignette, no single centered object, no border, no perspective.",
+        "In the art style of image 0." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette), _NESSUNO + "."] if x)
+
+
+def prompt_scena(scena_en: str, stile: str, palette: list[str] | None, con_stile_ref: bool) -> str:
+    return " ".join(x for x in [
+        f"Background illustration for a 2D game: {scena_en}.",
+        "Empty scene ready for characters to be placed on top, clear readable composition, the ground area free of objects.",
+        "In the art style of image 0." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette), _NESSUNO + "."] if x)

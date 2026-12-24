@@ -403,3 +403,88 @@ def gif_animata(foglio: Image.Image, cella: tuple[int, int], fotogrammi: int, ri
                 bg = bg.resize((cw * scala, ch * scala), Image.NEAREST)
             frames.append(bg.convert("P", palette=Image.Palette.ADAPTIVE))
     return frames
+
+
+# ---- sfondi: ripetizione senza giunture e anteprime --------------------------------------------
+def rendi_ciclico(img: Image.Image, sovrapposizione: int, orizzontale: bool = True, verticale: bool = False) -> Image.Image:
+    """Toglie `sovrapposizione` pixel fondendo l'inizio con la fine: l'immagine risultante si ripete
+    senza giunture (l'ultima colonna continua nella prima)."""
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    if orizzontale and sovrapposizione > 0:
+        o = sovrapposizione; w = a.shape[1] - o
+        t = np.linspace(0, 1, o, endpoint=False)[None, :, None]
+        testa = a[:, :o] * t + a[:, w:w + o] * (1 - t)
+        a = np.concatenate([testa, a[:, o:w]], axis=1)
+    if verticale and sovrapposizione > 0:
+        o = sovrapposizione; h = a.shape[0] - o
+        t = np.linspace(0, 1, o, endpoint=False)[:, None, None]
+        testa = a[:o] * t + a[h:h + o] * (1 - t)
+        a = np.concatenate([testa, a[o:h]], axis=0)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+
+
+def ciclo_miglior_taglio(img: Image.Image, cerca: int, fusione: int = 8) -> Image.Image:
+    """Ripetibile in orizzontale senza fantasmi: sceglie una colonna vicino all'inizio e una vicino alla
+    fine il più simili possibile, tiene ciò che sta in mezzo e fonde solo pochi pixel. Adatto ai livelli
+    trasparenti, dove una dissolvenza larga lascerebbe oggetti semitrasparenti."""
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    W = a.shape[1]
+    cerca = max(8, min(cerca, W // 3))
+    v = a.copy(); v[..., :3] *= v[..., 3:] / 255.0          # colore pesato per l'opacità
+    # ogni colonna diventa un vettore (righe raggruppate a blocchi di 8): confronto tutte le coppie con un prodotto di matrici
+    H = v.shape[0] // 8 * 8
+    blocchi = v[:H].reshape(H // 8, 8, W, 4).mean(axis=1)                 # (H/8, W, 4)
+    col = blocchi.transpose(1, 0, 2).reshape(W, -1)                       # (W, H/8*4)
+    sx = col[:cerca]
+    dx = col[W - cerca - fusione:W - fusione]
+    costi = (sx ** 2).sum(1)[:, None] + (dx ** 2).sum(1)[None, :] - 2 * sx @ dx.T
+    i, j = np.unravel_index(int(np.argmin(costi)), costi.shape)
+    x1, x2 = int(i), int(W - cerca - fusione + j)
+    out = a[:, x1:x2].copy()
+    t = np.linspace(0, 1, fusione, endpoint=False)[None, :, None]
+    out[:, :fusione] = a[:, x1:x1 + fusione] * t + a[:, x2:x2 + fusione] * (1 - t)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
+
+
+def ridimensiona_ciclico(img: Image.Image, w: int, h: int, margine: int = 8) -> Image.Image:
+    """Ridimensiona un'immagine ripetibile senza rovinare la ripetizione (bordi presi dal lato opposto)."""
+    a = np.asarray(img.convert("RGBA"))
+    pad = np.pad(a, ((margine, margine), (margine, margine), (0, 0)), mode="wrap")
+    kx, ky = w / img.width, h / img.height
+    grande = Image.fromarray(pad).resize((round(pad.shape[1] * kx), round(pad.shape[0] * ky)), Image.LANCZOS)
+    mx, my = round(margine * kx), round(margine * ky)
+    return grande.crop((mx, my, mx + w, my + h))
+
+
+def anteprima_tile(t: Image.Image, n: int = 3, lato_max: int = 768) -> Image.Image:
+    g = Image.new("RGBA", (t.width * n, t.height * n))
+    for y in range(n):
+        for x in range(n):
+            g.paste(t, (x * t.width, y * t.height))
+    g.thumbnail((lato_max, lato_max))
+    return g
+
+
+def componi_parallasse(livelli: list[Image.Image], fattori: list[float], spostamento: float, larghezza_vista: int) -> Image.Image:
+    """Una vista della scena: ogni livello spostato di `spostamento × fattore` e ripetuto."""
+    h = livelli[0].height
+    vista = Image.new("RGBA", (larghezza_vista, h), (0, 0, 0, 255))
+    for liv, f in zip(livelli, fattori):
+        lw = liv.width
+        x = -int(spostamento * f) % lw - lw
+        while x < larghezza_vista:
+            vista.alpha_composite(liv, (x, h - liv.height)) if x >= 0 else vista.alpha_composite(liv.crop((-x, 0, lw, liv.height)), (0, h - liv.height))
+            x += lw
+    return vista
+
+
+def gif_parallasse(livelli: list[Image.Image], fattori: list[float], fotogrammi: int = 32, larghezza_max: int = 640) -> list[Image.Image]:
+    # rimpicciolisco prima i livelli (molto più veloce su un server con poca CPU)
+    k = min(1.0, larghezza_max / livelli[0].width, larghezza_max / livelli[0].height)
+    piccoli = [l.resize((max(1, round(l.width * k)), max(1, round(l.height * k))), Image.BILINEAR) for l in livelli]
+    lw = piccoli[-1].width
+    out = []
+    for i in range(fotogrammi):
+        v = componi_parallasse(piccoli, fattori, lw * i / fotogrammi, piccoli[0].width)
+        out.append(v.convert("RGB").convert("P", palette=Image.ADAPTIVE, colors=255))
+    return out

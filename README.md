@@ -74,3 +74,12 @@ MCP remoto per Claude Code (`.mcp.json` del progetto che usa il servizio; la chi
 {"mcpServers": {"gpverse-graphics": {"type": "http", "url": "https://<tuo-servizio>.onrender.com/mcp",
   "headers": {"Authorization": "Bearer ${GPVERSE_CHIAVE}"}}}}
 ```
+
+## generate_background
+| tipo | cosa restituisce |
+|---|---|
+| `parallasse` | `livello_0` (lontano, opaco) … `livello_N` (vicino, trasparente), ognuno ripetibile in orizzontale; nel JSON il `fattore_parallasse` e la `larghezza_ciclo` di ogni livello |
+| `tile` | `texture.png` quadrata, ripetibile in tutte le direzioni (`vista`: `laterale` o `dall_alto`); anteprima 3×3 |
+| `scena` | `scena.png`, un'unica immagine |
+
+Uso dei livelli: disegnali in ordine, sposta ciascuno di `spostamento_camera × fattore_parallasse` e ripetilo ogni `larghezza_ciclo` pixel.

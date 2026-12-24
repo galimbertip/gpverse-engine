@@ -23,14 +23,15 @@ from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
 
 from mcp_server.server import mcp  # noqa: E402
 from service import FIRMA, FIRMA_CODIFICATA, NOME, NOVITA, VERSIONE  # noqa: E402
+from service.background import generate_background, stima_neuroni_sfondo  # noqa: E402
 from service.character import generate_character, stima_neuroni  # noqa: E402
 from service.config import CONFIG  # noqa: E402
 from service.consegna import con_dati, zip_lavoro  # noqa: E402
-from service.models import RichiestaPersonaggio, RisultatoPersonaggio  # noqa: E402
+from service.models import RichiestaPersonaggio, RichiestaSfondo, RisultatoPersonaggio, RisultatoSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 
 CONFIG.cartella_output.mkdir(parents=True, exist_ok=True)
-PROTETTI = ("/v1/generate_character", "/v1/lavori", "/mcp")
+PROTETTI = ("/v1/generate_character", "/v1/generate_background", "/v1/lavori", "/mcp")
 
 # MCP in modalità senza sessioni: adatta a un server gratuito che si spegne e si riaccende
 _app_mcp = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True, host="0.0.0.0")
@@ -100,6 +101,24 @@ async def api_generate_character(req: RichiestaPersonaggio, file_inclusi: bool =
     except PianoNonGratuito as e:
         raise HTTPException(402, str(e))
     return con_dati(r) if file_inclusi else r
+
+
+@app.post("/v1/generate_background", response_model=RisultatoSfondo, summary="Genera uno sfondo: livelli a parallasse, texture ripetibile o scena",
+          responses={401: {"description": "Chiave di accesso mancante o errata"}, 429: {"description": "Quota gratuita esaurita: il servizio si ferma"},
+                     402: {"description": "Il modello richiederebbe un piano a pagamento"}})
+async def api_generate_background(req: RichiestaSfondo, file_inclusi: bool = True):
+    try:
+        r = await run_in_threadpool(generate_background, req)
+    except QuotaEsaurita as e:
+        raise HTTPException(429, str(e))
+    except PianoNonGratuito as e:
+        raise HTTPException(402, str(e))
+    return con_dati(r) if file_inclusi else r
+
+
+@app.get("/v1/stima_sfondo", summary="Neuroni stimati per uno sfondo")
+def stima_sfondo(tipo: str = "parallasse", livelli: int = 3, larghezza: int = 1024, altezza: int = 512):
+    return {"stima": stima_neuroni_sfondo(RichiestaSfondo(descrizione="stima", tipo=tipo, livelli=livelli, larghezza=larghezza, altezza=altezza))}
 
 
 @app.get("/v1/lavori/{lavoro}.zip", summary="ZIP di un lavoro appena generato (solo finché il server resta acceso)")

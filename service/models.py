@@ -50,3 +50,34 @@ class RisultatoPersonaggio(BaseModel):
     ritratto: FileAsset
     metadati: dict
     quota: dict
+
+
+TipoSfondo = Literal["parallasse", "tile", "scena"]
+
+
+class RichiestaSfondo(BaseModel):
+    descrizione: str = Field(..., min_length=3, max_length=1500, description="Descrizione libera della scena o del materiale (italiano o inglese)")
+    tipo: TipoSfondo = Field("parallasse", description="parallasse: livelli che scorrono a velocità diverse e si ripetono in orizzontale; "
+                                                      "tile: texture quadrata ripetibile senza giunture; scena: un'unica immagine di sfondo")
+    livelli: int = Field(3, ge=1, le=4, description="Solo parallasse: numero di livelli, dal più lontano (opaco) al più vicino (trasparente)")
+    vista: Literal["laterale", "dall_alto"] = Field("laterale", description="Solo tile: laterale (terreno visto di lato, per piattaforme) o dall_alto (pavimento visto dall'alto)")
+    larghezza: int = Field(1024, ge=512, le=1536, description="Larghezza generata in pixel; per parallasse e tile il file finale è un po' più stretto perché i bordi vengono fusi per la ripetizione")
+    altezza: int = Field(512, ge=256, le=1024, description="Altezza in pixel (parallasse e scena)")
+    lato: int = Field(512, ge=128, le=1024, description="Solo tile: lato della texture finale")
+    stile: str = Field("cartoon", description="Stesso preset dei personaggi, per una grafica coerente")
+    palette: Optional[list[str]] = Field(None, description="Colori esadecimali da rispettare")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 1)
+    riferimento_stile: Optional[str] = Field(None, description="Immagine di stile (es. il riferimento di un personaggio): percorso, URL https o data URL")
+
+    @field_validator("palette")
+    @classmethod
+    def _hex(cls, v):
+        return RichiestaPersonaggio._hex(v)
+
+
+class RisultatoSfondo(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="livello_0 … (dal più lontano), oppure texture / scena, più anteprima, anteprima_gif e json")
+    metadati: dict
+    quota: dict

@@ -23,6 +23,11 @@ def client():
     orig = ch.generate_character
     monkeypatch.setattr("api.main.generate_character", lambda req: orig(req, fornitore=FornitoreFinto(), cartella=None))
     monkeypatch.setattr("mcp_server.server._genera_personaggio", lambda req: orig(req, fornitore=FornitoreFinto()))
+    from tests.test_sfondi import FornitoreSfondoFinto
+    import service.background as bg
+    orig_bg = bg.generate_background
+    monkeypatch.setattr("api.main.generate_background", lambda req: orig_bg(req, fornitore=FornitoreSfondoFinto()))
+    monkeypatch.setattr("mcp_server.server._genera_sfondo", lambda req: orig_bg(req, fornitore=FornitoreSfondoFinto()))
     import api.main as m
     with TestClient(m.app) as c:
         yield c
@@ -60,3 +65,17 @@ def test_mcp_http(client):
                                   "params": {"name": "generate_character", "arguments": {"descrizione": "calciatore", "angolazioni": 1, "fotogrammi": 2}}}, headers=h).json()
     tipi = [x["type"] for x in c["result"]["content"]]
     assert tipi == ["text", "image", "image"], c
+
+
+def test_sfondo_rest_e_mcp(client):
+    h = {"X-GPverse-Chiave": CHIAVE}
+    assert client.post("/v1/generate_background", json={"descrizione": "stadio"}).status_code == 401
+    r = client.post("/v1/generate_background", json={"descrizione": "stadio", "livelli": 2}, headers=h)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert set(j["file"]) >= {"livello_0", "livello_1", "anteprima", "anteprima_gif", "json"}
+    assert base64.b64decode(j["file"]["livello_1"]["dati_base64"])[:4] == b"\x89PNG"
+    hm = {**h, "Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    c = client.post("/mcp", json={"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                  "params": {"name": "generate_background", "arguments": {"descrizione": "erba", "tipo": "tile"}}}, headers=hm).json()
+    assert [x["type"] for x in c["result"]["content"]] == ["text", "image", "image"], c

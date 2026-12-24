@@ -14,6 +14,7 @@ pre{background:#1f1d2b;padding:8px;overflow:auto;max-height:260px;border-radius:
 <h3>GPverse Graphics Service · prova</h3>
 <small id="ver">pagina di prova minima, non è il prodotto</small>
 <div class="r"><input id="k" type="password" placeholder="Chiave di accesso (GPVERSE_CHIAVE)" autocomplete="off"></div>
+<div class="r"><select id="tool" style="flex:0 0 auto"><option value="p">Personaggio</option><option value="s">Sfondo</option></select></div>
 <textarea id="d">calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10</textarea>
 <div class="r">
   <select id="st"><option>cartoon</option><option>semirealistico</option><option>pixel</option><option>anime</option><option>fumetto</option><option>dipinto</option><option>chibi</option></select>
@@ -22,30 +23,48 @@ pre{background:#1f1d2b;padding:8px;overflow:auto;max-height:260px;border-radius:
   <select id="am"><option>camminata</option><option>fermo</option><option>corsa</option><option>salto</option><option>attacco</option><option>tiro</option><option>esultanza</option></select>
   <button id="go">Genera</button>
 </div>
+<div class="r" id="opzS" style="display:none">
+  <select id="tp"><option value="parallasse">parallasse</option><option value="tile">tile (texture)</option><option value="scena">scena</option></select>
+  <select id="lv"><option value="3">3 livelli</option><option value="1">1</option><option value="2">2</option><option value="4">4</option></select>
+  <select id="vs"><option value="laterale">tile: di lato</option><option value="dall_alto">tile: dall'alto</option></select>
+</div>
 <div id="stato"></div><div id="q"></div><div id="out"></div>
 <script>
 const $ = s => document.querySelector(s);
+const testi = { p: 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10', s: 'stadio di calcio di notte con i riflettori accesi e il pubblico sugli spalti' };
+$('#tool').onchange = () => { const s = $('#tool').value === 's'; $('#opzS').style.display = s ? 'flex' : 'none';
+  ['#an', '#fo', '#am'].forEach(x => $(x).style.display = s ? 'none' : ''); $('#d').value = testi[$('#tool').value]; q(); };
 try { $('#k').value = localStorage.getItem('gpverse_chiave') || ''; } catch (e) {}
 fetch('/v1/info').then(r => r.json()).then(i => $('#ver').textContent = `${i.servizio} ${i.versione} · ${i.firma}`).catch(() => {});
-const q = () => fetch(`/v1/quota?angolazioni=${$('#an').value}&fotogrammi=${$('#fo').value}`).then(r => r.json())
-  .then(s => $('#q').innerHTML = `<small>contatore: ${s.neuroni_usati} neuroni oggi · stima di questo personaggio ~${s.stima_personaggio} (stima teorica)</small>`).catch(() => {});
-q(); $('#an').onchange = q; $('#fo').onchange = q;
+const q = async () => {
+  try {
+    const s = await (await fetch(`/v1/quota?angolazioni=${$('#an').value}&fotogrammi=${$('#fo').value}`)).json();
+    let stima = s.stima_personaggio;
+    if ($('#tool').value === 's') stima = (await (await fetch(`/v1/stima_sfondo?tipo=${$('#tp').value}&livelli=${$('#lv').value}`)).json()).stima;
+    $('#q').innerHTML = `<small>contatore: ${s.neuroni_usati} neuroni oggi (si azzera al riavvio del server) · stima di questa richiesta ~${stima}</small>`;
+  } catch (e) {}
+};
+q(); ['#an', '#fo', '#tp', '#lv'].forEach(x => $(x).onchange = q);
 const dataUrl = f => `data:${f.tipo};base64,${f.dati_base64}`;
 $('#go').onclick = async () => {
   const k = $('#k').value.trim().replace(/^GPVERSE_CHIAVE\s*=\s*/, '').replace(/^["']|["']$/g, ''); try { localStorage.setItem('gpverse_chiave', k); } catch (e) {}
+  const sfondo = $('#tool').value === 's';
   $('#out').innerHTML = ''; $('#stato').textContent = 'Genero… (se il server dormiva, la prima volta serve circa un minuto in più)';
   const t0 = Date.now();
+  const corpo = sfondo ? { descrizione: $('#d').value, stile: $('#st').value, tipo: $('#tp').value, livelli: +$('#lv').value, vista: $('#vs').value }
+                       : { descrizione: $('#d').value, stile: $('#st').value, angolazioni: +$('#an').value, fotogrammi: +$('#fo').value, animazione: $('#am').value };
   try {
-    const r = await fetch('/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GPverse-Chiave': k },
-      body: JSON.stringify({ descrizione: $('#d').value, stile: $('#st').value, angolazioni: +$('#an').value, fotogrammi: +$('#fo').value, animazione: $('#am').value }) });
+    const r = await fetch(sfondo ? '/v1/generate_background' : '/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GPverse-Chiave': k }, body: JSON.stringify(corpo) });
     const j = await r.json();
     if (!r.ok) { $('#stato').textContent = `Errore ${r.status}: ${j.detail ? JSON.stringify(j.detail) : ''}` + (r.status === 401 ? ` (chiave inserita: ${k.length} caratteri)` : ''); return; }
     $('#stato').textContent = `Fatto in ${((Date.now() - t0) / 1000).toFixed(0)} s · ${j.metadati.generazione.neuroni} neuroni (stima) · seed ${j.metadati.seed}`;
-    const nomi = { sprite_sheet: 'sprite_sheet.png', json_dati: 'sprite_sheet.json', anteprima: 'anteprima.png', anteprima_gif: 'anteprima.gif', riferimento: 'riferimento.png', ritratto: 'ritratto.png' };
-    const link = Object.entries(nomi).map(([c, n]) => `<a download="${j.id}_${n}" href="${dataUrl(j[c])}">${n}</a>`).join(' · ');
-    $('#out').innerHTML = `<p>Scarica: ${link} · <a href="#" id="zip">ZIP completo</a></p>
-      <img src="${dataUrl(j.anteprima_gif)}"><img src="${dataUrl(j.sprite_sheet)}"><img src="${dataUrl(j.anteprima)}">
-      <pre>${JSON.stringify(j.metadati, null, 1).replace(/</g, '&lt;')}</pre>`;
+    const files = sfondo ? j.file : { sprite_sheet: j.sprite_sheet, json_dati: j.json_dati, anteprima: j.anteprima, anteprima_gif: j.anteprima_gif, riferimento: j.riferimento, ritratto: j.ritratto };
+    const nome = (c, f) => `${j.id}_${c}.${(f.tipo || '').split('/')[1] || 'bin'}`;
+    const link = Object.entries(files).map(([c, f]) => `<a download="${nome(c, f)}" href="${dataUrl(f)}">${c}</a>`).join(' · ');
+    const imgs = sfondo ? Object.entries(files).filter(([c, f]) => (f.tipo || '').startsWith('image/')).sort(([a], [b]) => (b === 'anteprima_gif') - (a === 'anteprima_gif'))
+                          .map(([c, f]) => `<div><small>${c}</small><img src="${dataUrl(f)}"></div>`).join('')
+                        : `<img src="${dataUrl(j.anteprima_gif)}"><img src="${dataUrl(j.sprite_sheet)}"><img src="${dataUrl(j.anteprima)}">`;
+    $('#out').innerHTML = `<p>Scarica: ${link} · <a href="#" id="zip">ZIP completo</a></p>${imgs}<pre>${JSON.stringify(j.metadati, null, 1).replace(/</g, '&lt;')}</pre>`;
     $('#zip').onclick = async ev => {
       ev.preventDefault();
       const z = await fetch(`/v1/lavori/${j.id}.zip`, { headers: { 'X-GPverse-Chiave': k } });

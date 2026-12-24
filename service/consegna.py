@@ -11,14 +11,21 @@ import zipfile
 from pathlib import Path
 
 from . import FIRMA
-from .models import FileAsset, RisultatoPersonaggio
+from .models import FileAsset, RisultatoPersonaggio, RisultatoSfondo
 
 TIPI = {".png": "image/png", ".gif": "image/gif", ".json": "application/json", ".jpg": "image/jpeg"}
 CAMPI_FILE = ("sprite_sheet", "json_dati", "anteprima", "anteprima_gif", "riferimento", "ritratto")
 
 
-def con_dati(r: RisultatoPersonaggio) -> RisultatoPersonaggio:
+def _riempi(f: FileAsset) -> FileAsset:
+    p = Path(f.percorso)
+    return f.model_copy(update={"tipo": TIPI.get(p.suffix, "application/octet-stream"), "dati_base64": base64.b64encode(p.read_bytes()).decode()})
+
+
+def con_dati(r):
     """Copia del risultato con il contenuto di ogni file in base64."""
+    if isinstance(r, RisultatoSfondo):
+        return r.model_copy(update={"file": {k: _riempi(v) for k, v in r.file.items()}})
     nuovi = {}
     for campo in CAMPI_FILE:
         f: FileAsset = getattr(r, campo)
