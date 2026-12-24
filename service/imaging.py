@@ -794,7 +794,14 @@ def rifinisci_oggetto(rgba: Image.Image, originale: Image.Image, chiave: tuple[i
     rgb = np.where(pieno[..., None], p, a[..., :3].astype(np.float32))
     # niente tinta del fondo: nell'oggetto quel colore non c'è (il fondo è scelto apposta)
     if verde:
-        rgb[..., 1] = np.minimum(rgb[..., 1], np.maximum(rgb[..., 0], rgb[..., 2]))
+        alto, basso = np.maximum(rgb[..., 0], rgb[..., 2]), np.minimum(rgb[..., 0], rgb[..., 2])
+        ecc = rgb[..., 1] - alto
+        rgb[..., 1] = np.minimum(rgb[..., 1], alto)
+        # dove c'era un riflesso su bianco, grigio o nero, tolto il verde resta un velo oliva: torna grigio.
+        # I colori veri (oro, giallo, rosso) hanno meno verde che rosso oppure sono molto saturi: non li tocco
+        neutro = (basso > 0.55 * alto) | (alto < 70)
+        forza = (np.clip(ecc / 8, 0, 1) * neutro)[..., None]
+        rgb = rgb * (1 - forza) + rgb.mean(-1, keepdims=True) * forza
     else:
         ecc = np.clip(np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1], 0, None)
         vuoto = Image.fromarray(((a[..., 3] < 40) * 255).astype(np.uint8))

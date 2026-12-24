@@ -210,3 +210,13 @@ def test_richiesta_pallone_e_oggetti_rovinati():
     assert dettagli_oggetto("vecchio forziere rovinato", "an old worn chest") == ""
     assert "pentagons" not in dettagli_oggetto("pallone rosso", "a red soccer ball")
     assert chiave_oggetto("albero", "a tree") == "magenta" and chiave_oggetto("pallone", "a ball") == "verde"
+
+
+def test_riflesso_su_bianco_e_nero_torna_grigio_ma_l_oro_resta():
+    im = Image.new("RGB", (512, 512), (0, 255, 0)); d = ImageDraw.Draw(im)
+    for i, c in enumerate([(140, 165, 110), (38, 60, 14), (212, 175, 55), (245, 215, 20), (190, 40, 40)]):
+        d.rectangle((80 + i * 70, 100, 149 + i * 70, 400), fill=c)
+    a = np.array(_ritaglia(im, (0, 255, 0))[0]).astype(int)
+    colori = [a[250, 115 + i * 70, :3] for i in range(5)]
+    assert all(np.ptp(c) <= 2 for c in colori[:2]), colori
+    assert [tuple(c) for c in colori[2:]] == [(212, 175, 55), (245, 215, 20), (190, 40, 40)]

@@ -2,6 +2,9 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.2 — 2026-12-24
+- `generate_object`: dove il fondo si rifletteva su superfici bianche, grigie o nere il colore torna neutro (restava una sfumatura oliva)
+
 ## V.0.6.1 — 2026-12-24
 - `generate_object`: le parti scure vicino al bordo non vengono più bucate dallo scontorno; tolti i riflessi del colore di fondo
 - Oggetti tondi: riconoscimento del cerchio, bordo netto e ombra a terra rimossa
