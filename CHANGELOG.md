@@ -5,6 +5,11 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.4 — 2026-12-24
+- Righe di profilo: riconoscimento dei fotogrammi frontali (sagoma simmetrica e spalle larghe rispetto alla riga), rigenerazione di quel solo fotogramma con un fotogramma buono come esempio; se fallisce, copia della stessa fase a metà ciclo
+- Prompt: acconciatura, volume e lunghezza dei capelli identici al riferimento
+- Stima: margine per un fotogramma rifatto per riga di profilo
 ## V.0.3.3 — 2026-12-24
 - Prompt delle viste più rigidi; angolazione indicata per prima nel prompt
 - Controllo della direzione nelle righe di profilo (viso chiaro / capelli scuri nella zona della testa), con specchiatura per fotogramma

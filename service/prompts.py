@@ -86,7 +86,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
     nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
     return " ".join(x for x in [
         f"Game sprite sheet, camera angle for ALL frames: {vista}.",
-        f"The exact same character as in image 0 ({descr_en}), same face, hair, outfit, colors and proportions, but seen from this camera angle.",
+        f"The exact same character as in image 0 ({descr_en}), same face, outfit, colors and proportions, and the identical hairstyle with the same hair volume, length and texture as in image 0 seen from every side, but seen from this camera angle.",
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
@@ -117,3 +117,15 @@ def ripiego_traduzione(descr: str) -> str:
     for it, en in sorted(_IT_EN.items(), key=lambda kv: -len(kv[0])):
         out = re.sub(rf"\b{re.escape(it)}\b", en, out)
     return out
+
+
+def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, indice: int, totale: int,
+                      chiave: str = "verde") -> str:
+    """Rigenera un solo fotogramma sbagliato: image 0 = personaggio, image 1 = un fotogramma giusto della stessa riga."""
+    nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
+    return " ".join(x for x in [
+        f"Single game sprite frame, camera angle: {vista}.",
+        f"The exact same character as in image 0 ({descr_en}), identical hairstyle and hair volume, drawn exactly from the same camera angle and in the same direction as the figure in image 1.",
+        f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi}).",
+        stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
+    ] if x)

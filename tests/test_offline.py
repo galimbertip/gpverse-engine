@@ -37,7 +37,7 @@ class FornitoreFinto:
         fondo = (0, 255, 0) if "green chroma" in prompt else (255, 0, 255) if "magenta chroma" in prompt else (255, 255, 255)
         img = Image.new("RGB", (w, h), fondo)
         d = ImageDraw.Draw(img)
-        n = 1 if "Show a single" in prompt or w == 768 else int(prompt.split("Show ")[1].split(" ")[0])
+        n = 1 if "Show a single" in prompt or "Show one" in prompt or w == 768 else int(prompt.split("Show ")[1].split(" ")[0])
         for i in range(n):
             cx = int((i + 0.5) * w / n)
             d.ellipse((cx - 18, 40, cx + 18, 80), fill=(192, 138, 98))
@@ -209,3 +209,40 @@ def test_profilo_girato_dalla_parte_giusta():
     assert info["fotogrammi_specchiati"] == 2
     from service.imaging import direzione_viso
     assert all(direzione_viso(f) < 0 for f in out)
+
+
+def test_riconosce_fotogramma_frontale_nel_profilo():
+    from service.imaging import fotogrammi_frontali
+
+    def profilo(dx):
+        f = Image.new("RGBA", (100, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(f)
+        d.ellipse((30 + dx, 5, 60 + dx, 35), fill=(200, 150, 110, 255)); d.rectangle((35, 40, 60, 120), fill=(30, 30, 30, 255))
+        d.polygon([(40, 120), (20 + dx, 195), (32 + dx, 195), (50, 125)], fill=(30, 30, 30, 255))
+        d.polygon([(50, 120), (70, 195), (80, 195), (58, 125)], fill=(30, 30, 30, 255))
+        return f
+
+    def frontale():
+        f = Image.new("RGBA", (100, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(f)
+        d.ellipse((35, 5, 65, 35), fill=(200, 150, 110, 255)); d.rectangle((25, 40, 75, 120), fill=(30, 30, 30, 255))
+        d.rectangle((5, 45, 25, 60), fill=(200, 150, 110, 255)); d.rectangle((75, 45, 95, 60), fill=(200, 150, 110, 255))
+        d.rectangle((30, 120, 45, 195), fill=(30, 30, 30, 255)); d.rectangle((55, 120, 70, 195), fill=(30, 30, 30, 255))
+        return f
+
+    assert fotogrammi_frontali([profilo(0), profilo(5), profilo(-5), frontale()]) == [3]
+    assert fotogrammi_frontali([profilo(0), profilo(5), profilo(-5), profilo(3)]) == []
+
+
+def test_fotogramma_frontale_viene_rifatto(tmp_path, reg, monkeypatch):
+    import service.character as ch
+    chiamate = {"n": 0}
+
+    def finto(frames):
+        chiamate["n"] += 1
+        return [1] if chiamate["n"] == 1 else []
+
+    monkeypatch.setattr(ch, "fotogrammi_frontali", finto)
+    f = FornitoreFinto()
+    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=3, cella=64), fornitore=f, cartella=tmp_path)
+    assert len(f.chiamate) == 5, "riferimento + 3 righe + 1 fotogramma rifatto"
+    meta = json.loads(Path(res.json_dati.percorso).read_text())
+    assert meta["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_frontali_corretti"] == {"1": "rigenerato"}

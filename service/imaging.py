@@ -209,6 +209,26 @@ def direzione_viso(f: Image.Image) -> float:
     return float((xx[chiari].mean() - xx[scuri].mean()) / max(1, t.shape[1]))
 
 
+def _forma(f: Image.Image) -> tuple[float, float]:
+    """(simmetria sinistra/destra della sagoma, larghezza massima all'altezza delle spalle / altezza)."""
+    m = np.array(ritaglia(f).getchannel("A")) > 128
+    if m.sum() == 0:
+        return 0.0, 0.0
+    sim = (m & m[:, ::-1]).sum() / max(1, (m | m[:, ::-1]).sum())
+    h = m.shape[0]
+    return float(sim), float(m[int(h * .22):int(h * .40)].sum(1).max() / h)
+
+
+def fotogrammi_frontali(frames: list[Image.Image]) -> list[int]:
+    """In una riga di profilo, i fotogrammi che il modello ha girato verso la camera:
+    sagoma molto più simmetrica e spalle molto più larghe della media della riga."""
+    if len(frames) < 3:
+        return []
+    forme = [_forma(f) for f in frames]
+    ms = float(np.median([f[0] for f in forme])); ml = float(np.median([f[1] for f in forme]))
+    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.06 and lv > ml * 1.15]
+
+
 def orienta_profilo(frames: list[Image.Image], minimo: float = 0.01) -> tuple[list[Image.Image], dict]:
     """Riga di profilo che deve guardare a sinistra: ogni fotogramma il cui viso guarda a destra viene
     specchiato. Se un fotogramma è incerto (punteggio quasi zero) segue la maggioranza della riga."""
