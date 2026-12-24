@@ -37,7 +37,7 @@ ANIMAZIONI = {
     "esultanza": ("celebration animation", "arms raised in joy, jumping, fist pump"),
 }
 
-SFONDO = "isolated on a plain pure white background, no floor, no shadow, no text, no watermark, no frame"
+SFONDO = "isolated on a plain pure white background, no floor, no shadow, no text, no watermark, no frame, no logos, no brand marks, plain unbranded clothing and shoes"
 
 
 def palette_testo(palette: list[str] | None) -> str:

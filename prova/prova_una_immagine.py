@@ -26,7 +26,7 @@ PROMPT = ("Full body character design of a tall slim male soccer player with oli
           "wearing a black and white vertical striped jersey with the number 10, black shorts, white socks and black soccer boots, "
           "standing in a neutral pose, front view, entire figure visible from head to boots, centered, "
           "2D game character art, clean bold outlines, flat cel shading, vibrant colors, "
-          "isolated on a plain pure white background, no text, no watermark")
+          "isolated on a plain pure white background, no text, no watermark, no logos, no brand marks, plain unbranded clothing and shoes")
 MODELLI = {"klein": "@cf/black-forest-labs/flux-2-klein-4b", "schnell": "@cf/black-forest-labs/flux-1-schnell"}
 W, H, SEED = 768, 1024, 10
 
