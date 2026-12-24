@@ -68,6 +68,10 @@ def sfondo(chiave: str = "verde") -> str:
 SFONDO = sfondo("verde")  # compatibilità
 
 
+PASSO_VISIBILE = ("In every single frame one foot is clearly lifted off the ground with the heel up and the knee bent while the other leg carries the weight; "
+                  "the legs are never side by side and never in the same position in two frames, also in the front and back views.")
+
+
 def palette_testo(palette: list[str] | None) -> str:
     return f"strict color palette: {', '.join(palette)}" if palette else ""
 
@@ -80,7 +84,7 @@ def stile_testo(stile: str | None) -> str:
 def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None, chiave: str = "verde") -> str:
     return ", ".join(x for x in [
         f"Full body character design of {descr_en}", VESTITI_SENZA_MARCHI,
-        "standing in a neutral pose with a small gap between the legs and the arms slightly away from the body, front view, entire figure visible from head to shoes, centered",
+        "standing in a neutral pose with a small gap between the legs and the arms slightly away from the body, front view, entire figure visible from head to shoes, centered, feet drawn directly on the flat background with no ground shadow under them",
         stile_testo(stile), palette_testo(palette), sfondo(chiave),
     ] if x)
 
@@ -95,6 +99,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
+        PASSO_VISIBILE if animazione in ("camminata", "corsa") else "",
         f"Every frame uses the same camera angle: {vista}.",
         "In the art style of image 1." if con_stile_ref else "",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",

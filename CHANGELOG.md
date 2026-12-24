@@ -8,6 +8,10 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.3.7 — 2026-12-24
+- Prompt della camminata e della corsa: in ogni fotogramma un piede sollevato con il tallone alzato, gambe mai affiancate (la riga di spalle era ferma)
+- Riferimento: niente ombra a terra sotto i piedi
 ## V.0.3.6 — 2026-12-24
 - Controllo esteso a tutte le righe generate: nelle viste di fronte e di spalle un fotogramma con la testa molto più scura o più chiara della riga (capelli al posto del viso o viceversa) viene rifatto
 ## V.0.3.5 — 2026-12-24
