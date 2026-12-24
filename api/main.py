@@ -51,7 +51,8 @@ app = FastAPI(
 
 def _chiave_valida(req: Request) -> bool:
     attesa = os.getenv("GPVERSE_CHIAVE", "")
-    data = req.headers.get("x-gpverse-chiave") or req.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    data = (req.headers.get("x-gpverse-chiave") or req.headers.get("authorization", "").removeprefix("Bearer ")).strip().strip('"').strip("'")
+    attesa = attesa.strip()
     return bool(attesa) and bool(data) and secrets.compare_digest(data.encode(), attesa.encode())
 
 
