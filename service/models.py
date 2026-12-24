@@ -35,6 +35,8 @@ class FileAsset(BaseModel):
     larghezza: int
     altezza: int
     byte: int
+    tipo: str = "image/png"
+    dati_base64: Optional[str] = Field(None, description="Contenuto del file in base64: il servizio online non conserva i file, chi chiama li salva")
 
 
 class RisultatoPersonaggio(BaseModel):

@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+
+## V.0.3.1 — 2026-12-24
+- Servizio unico pronto per Render Free: REST, MCP su `/mcp` e pagina di prova `/debug`
+- File restituiti nella risposta (base64, immagini MCP, ZIP temporaneo): il server online non li conserva
+- Chiave di accesso obbligatoria (`GPVERSE_CHIAVE`) per generare e per MCP
+- Prompt senza loghi o marchi
+- Prova minima verificata il 24/12: FLUX.2 klein 4B risponde sul piano Free di Paolo (HTTP 200, 2,3 s)
 ## V.0.3.0 — GPverse Graphics Service (in sviluppo) · 2026-12-21
 Ripartenza da zero sul ramo `graphics-service`: l'Atelier (app per umani) è archiviato nei rami `main` (V.0.1.0) e `v0.2.0`.
 - Servizio headless con tre ingressi: **server MCP** (`mcp_server/`), **API REST** FastAPI con OpenAPI (`api/`), **CLI** (`python -m service.cli`)

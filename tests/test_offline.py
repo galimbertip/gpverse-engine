@@ -146,4 +146,4 @@ def test_rest_openapi_e_quota(monkeypatch, tmp_path):
     spec = c.get("/openapi.json").json()
     assert "/v1/generate_character" in spec["paths"]
     assert c.get("/v1/quota").json()["tetto"] > 0
-    assert c.post("/v1/generate_character", json={"descrizione": "x"}).status_code == 422
+    assert c.post("/v1/generate_character", json={"descrizione": "x"}).status_code == 503  # senza GPVERSE_CHIAVE la generazione resta spenta

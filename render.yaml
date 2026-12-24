@@ -1,0 +1,25 @@
+# GPverse Graphics Service — deploy gratuito su Render (Blueprint).
+# Piano free: nessuna carta, si spegne dopo 15 minuti senza traffico, disco temporaneo.
+# I segreti NON stanno qui: CF_ACCOUNT_ID e CF_API_TOKEN li inserisci tu nella dashboard di Render
+# (sync: false = Render te li chiede alla creazione); GPVERSE_CHIAVE la genera Render a caso.
+services:
+  - type: web
+    name: gpverse-graphics
+    runtime: python
+    plan: free
+    branch: graphics-service
+    autoDeploy: true
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /v1/info
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: GPVERSE_SCONTORNO
+        value: colore
+      - key: CF_ACCOUNT_ID
+        sync: false
+      - key: CF_API_TOKEN
+        sync: false
+      - key: GPVERSE_CHIAVE
+        generateValue: true

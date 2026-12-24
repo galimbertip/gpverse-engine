@@ -1,20 +1,58 @@
 <!DOCTYPE html>
-<html lang="it"><head><meta charset="utf-8"><title>GPverse Graphics Service — test</title>
-<style>body{font:14px system-ui;margin:20px;background:#15141d;color:#eee}textarea{width:100%;height:60px}img{max-width:100%;background:#333;margin-top:10px}pre{background:#222;padding:8px;overflow:auto;max-height:300px}</style></head>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GPverse Graphics Service — prova</title>
+<!-- GPverse — GPverse Graphics Service — Paolo · firma codificata nell'intestazione X-GPverse-Firma -->
+<style>
+body{font:15px system-ui,sans-serif;margin:0;padding:16px;background:#15141d;color:#eee;max-width:900px}
+h3{margin:0 0 4px}small{color:#9a97b0}textarea,input,select,button{font:inherit;border-radius:8px;border:1px solid #3a3850;background:#1f1d2b;color:#eee;padding:8px}
+textarea{width:100%;box-sizing:border-box;height:72px}input{width:100%;box-sizing:border-box}
+.r{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.r>*{flex:1;min-width:120px}button{background:#6d4aff;border:0;cursor:pointer;flex:0 0 auto}
+img{max-width:100%;background:repeating-conic-gradient(#2a2838 0 25%,#1f1d2b 0 50%) 0 0/16px 16px;border-radius:8px;margin-top:8px;image-rendering:pixelated}
+pre{background:#1f1d2b;padding:8px;overflow:auto;max-height:260px;border-radius:8px;font-size:12px}a{color:#b8a6ff}#stato{color:#ffcf6e}
+</style></head>
 <body>
-<!-- Pagina di prova minima: chiama l'API e mostra il risultato. Non è il prodotto. -->
-<h3>GPverse Graphics Service · prova di generate_character</h3>
+<h3>GPverse Graphics Service · prova</h3>
+<small id="ver">pagina di prova minima, non è il prodotto</small>
+<div class="r"><input id="k" type="password" placeholder="Chiave di accesso (GPVERSE_CHIAVE)" autocomplete="off"></div>
 <textarea id="d">calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10</textarea>
-<p><button id="go">Genera</button> <span id="q"></span></p>
-<div id="out"></div>
+<div class="r">
+  <select id="st"><option>cartoon</option><option>semirealistico</option><option>pixel</option><option>anime</option><option>fumetto</option><option>dipinto</option><option>chibi</option></select>
+  <select id="an"><option value="4">4 angolazioni</option><option value="1">1</option><option value="2">2</option><option value="8">8</option></select>
+  <select id="fo"><option value="4">4 fotogrammi</option><option value="1">1</option><option value="2">2</option><option value="6">6</option><option value="8">8</option></select>
+  <select id="am"><option>camminata</option><option>fermo</option><option>corsa</option><option>salto</option><option>attacco</option><option>tiro</option><option>esultanza</option></select>
+  <button id="go">Genera</button>
+</div>
+<div id="stato"></div><div id="q"></div><div id="out"></div>
 <script>
-const q = () => fetch('/v1/quota').then(r => r.json()).then(s => document.querySelector('#q').textContent = `quota: ${s.neuroni_usati}/${s.tetto} neuroni oggi · personaggio ~${s.stima_personaggio}`);
-q();
-document.querySelector('#go').onclick = async () => {
-  const out = document.querySelector('#out'); out.textContent = 'genero…';
-  const r = await fetch('/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ descrizione: document.querySelector('#d').value }) });
-  const j = await r.json();
-  out.innerHTML = r.ok ? `<img src="${j.anteprima.url}"><img src="${j.anteprima_gif.url}"><pre>${JSON.stringify(j.metadati, null, 1)}</pre>` : `<pre>${JSON.stringify(j, null, 1)}</pre>`;
-  q();
+const $ = s => document.querySelector(s);
+try { $('#k').value = localStorage.getItem('gpverse_chiave') || ''; } catch (e) {}
+fetch('/v1/info').then(r => r.json()).then(i => $('#ver').textContent = `${i.servizio} ${i.versione} · ${i.firma}`).catch(() => {});
+const q = () => fetch(`/v1/quota?angolazioni=${$('#an').value}&fotogrammi=${$('#fo').value}`).then(r => r.json())
+  .then(s => $('#q').innerHTML = `<small>contatore: ${s.neuroni_usati} neuroni oggi · stima di questo personaggio ~${s.stima_personaggio} (stima teorica)</small>`).catch(() => {});
+q(); $('#an').onchange = q; $('#fo').onchange = q;
+const dataUrl = f => `data:${f.tipo};base64,${f.dati_base64}`;
+$('#go').onclick = async () => {
+  const k = $('#k').value.trim(); try { localStorage.setItem('gpverse_chiave', k); } catch (e) {}
+  $('#out').innerHTML = ''; $('#stato').textContent = 'Genero… (se il server dormiva, la prima volta serve circa un minuto in più)';
+  const t0 = Date.now();
+  try {
+    const r = await fetch('/v1/generate_character', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GPverse-Chiave': k },
+      body: JSON.stringify({ descrizione: $('#d').value, stile: $('#st').value, angolazioni: +$('#an').value, fotogrammi: +$('#fo').value, animazione: $('#am').value }) });
+    const j = await r.json();
+    if (!r.ok) { $('#stato').textContent = `Errore ${r.status}: ${j.detail ? JSON.stringify(j.detail) : ''}`; return; }
+    $('#stato').textContent = `Fatto in ${((Date.now() - t0) / 1000).toFixed(0)} s · ${j.metadati.generazione.neuroni} neuroni (stima) · seed ${j.metadati.seed}`;
+    const nomi = { sprite_sheet: 'sprite_sheet.png', json_dati: 'sprite_sheet.json', anteprima: 'anteprima.png', anteprima_gif: 'anteprima.gif', riferimento: 'riferimento.png', ritratto: 'ritratto.png' };
+    const link = Object.entries(nomi).map(([c, n]) => `<a download="${j.id}_${n}" href="${dataUrl(j[c])}">${n}</a>`).join(' · ');
+    $('#out').innerHTML = `<p>Scarica: ${link} · <a href="#" id="zip">ZIP completo</a></p>
+      <img src="${dataUrl(j.anteprima_gif)}"><img src="${dataUrl(j.sprite_sheet)}"><img src="${dataUrl(j.anteprima)}">
+      <pre>${JSON.stringify(j.metadati, null, 1).replace(/</g, '&lt;')}</pre>`;
+    $('#zip').onclick = async ev => {
+      ev.preventDefault();
+      const z = await fetch(`/v1/lavori/${j.id}.zip`, { headers: { 'X-GPverse-Chiave': k } });
+      if (!z.ok) { alert('ZIP non più disponibile: il server si è riavviato. Usa i link singoli.'); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await z.blob()); a.download = `${j.id}.zip`; a.click();
+    };
+    q();
+  } catch (e) { $('#stato').textContent = 'Errore di rete: ' + e; }
 };
 </script></body></html>

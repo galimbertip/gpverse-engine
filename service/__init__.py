@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.3.0"
+VERSIONE = "V.0.3.1"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,12 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.3.1": [
+        "Pronto per stare online gratis su Render: REST, MCP (/mcp) e pagina di prova in un unico servizio",
+        "I file tornano dentro la risposta (base64, ZIP e immagini MCP): il server online non li conserva",
+        "Chiave di accesso obbligatoria per generare: nessuno può consumare la tua quota",
+        "Prompt senza loghi o marchi su vestiti e scarpe",
+    ],
     "V.0.3.0": [
         "Ripartenza da zero: servizio headless (MCP, REST, CLI) al posto dell'app Atelier",
         "generate_character: personaggio da descrizione con modello di immagini FLUX.2 klein 4B (Cloudflare Workers AI, piano gratuito)",

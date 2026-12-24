@@ -1,0 +1,62 @@
+"""Prove del servizio così come gira online (Render): accesso con chiave, file nella risposta, ZIP, MCP via HTTP.
+Usano il fornitore finto: nessuna chiamata a Cloudflare."""
+import base64
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from tests.test_offline import FornitoreFinto  # noqa: E402
+
+CHIAVE = "chiave-di-prova-123"
+
+
+@pytest.fixture(scope="module")
+def client():
+    # un solo avvio per modulo: il gestore delle sessioni MCP si può avviare una volta sola per processo
+    monkeypatch = pytest.MonkeyPatch()
+    monkeypatch.setenv("GPVERSE_CHIAVE", CHIAVE)
+    import service.character as ch
+    orig = ch.generate_character
+    monkeypatch.setattr("api.main.generate_character", lambda req: orig(req, fornitore=FornitoreFinto(), cartella=None))
+    monkeypatch.setattr("mcp_server.server._genera_personaggio", lambda req: orig(req, fornitore=FornitoreFinto()))
+    import api.main as m
+    with TestClient(m.app) as c:
+        yield c
+    monkeypatch.undo()
+
+
+def test_senza_chiave_rifiuta(client):
+    assert client.post("/v1/generate_character", json={"descrizione": "prova"}).status_code == 401
+    assert client.post("/v1/generate_character", json={"descrizione": "prova"}, headers={"X-GPverse-Chiave": "sbagliata"}).status_code == 401
+    assert client.get("/v1/info").status_code == 200
+
+
+def test_file_nella_risposta_e_zip(client):
+    r = client.post("/v1/generate_character", json={"descrizione": "calciatore", "angolazioni": 2, "fotogrammi": 2},
+                    headers={"Authorization": f"Bearer {CHIAVE}"})
+    assert r.status_code == 200, r.text
+    j = r.json()
+    png = base64.b64decode(j["sprite_sheet"]["dati_base64"])
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert json.loads(base64.b64decode(j["json_dati"]["dati_base64"]))["foglio"]
+    assert r.headers["X-GPverse-Firma"]
+    z = client.get(f"/v1/lavori/{j['id']}.zip", headers={"X-GPverse-Chiave": CHIAVE})
+    assert z.status_code == 200 and z.content[:2] == b"PK"
+    assert client.get("/v1/lavori/..%2F..%2Fetc.zip", headers={"X-GPverse-Chiave": CHIAVE}).status_code == 404
+
+
+def test_mcp_http(client):
+    h = {"X-GPverse-Chiave": CHIAVE, "Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+    assert client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).status_code == 401
+    init = {"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}}
+    assert client.post("/mcp", json=init, headers=h).status_code == 200
+    t = client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, headers=h).json()
+    assert {x["name"] for x in t["result"]["tools"]} >= {"generate_character", "quota_status", "service_info"}
+    c = client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                  "params": {"name": "generate_character", "arguments": {"descrizione": "calciatore", "angolazioni": 1, "fotogrammi": 2}}}, headers=h).json()
+    tipi = [x["type"] for x in c["result"]["content"]]
+    assert tipi == ["text", "image", "image"], c

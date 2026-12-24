@@ -10,6 +10,8 @@ Per un server remoto: python -m mcp_server.server --http --porta 8765  (Streamab
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import sys
 from pathlib import Path
 
@@ -29,8 +31,9 @@ mcp = MCPServer(
     version=VERSIONE,
     instructions=(
         "Servizio grafico GPverse. Quando un progetto ha bisogno di grafica (personaggi, sprite, sfondi, UI), "
-        "chiedila a questi tool invece di disegnarla con forme geometriche nel codice. Ogni tool salva i file e "
-        "restituisce percorsi, metadati JSON e un'anteprima. Il servizio usa solo la quota gratuita e si ferma quando finisce."
+        "chiedila a questi tool invece di disegnarla con forme geometriche nel codice. Ogni tool restituisce metadati JSON, "
+        "il foglio sprite e l'anteprima come immagini, e il link allo ZIP completo. Salva subito i file nel progetto: "
+        "il servizio online non li conserva. Usa solo la quota gratuita e si ferma quando finisce."
     ),
 )
 
@@ -65,14 +68,18 @@ def generate_character(
     except Exception as e:  # errori leggibili per l'AI che chiama
         return [f"ERRORE — {type(e).__name__}: {e}"]
     m = r.metadati
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
     riassunto = {
-        "sprite_sheet": r.sprite_sheet.percorso, "json": r.json_dati.percorso, "anteprima": r.anteprima.percorso, "anteprima_gif": r.anteprima_gif.percorso,
-        "riferimento": r.riferimento.percorso, "ritratto": r.ritratto.percorso,
+        "id": r.id,
+        "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None,
+        "nota_zip": "Lo ZIP resta scaricabile solo finché il server è acceso (si spegne dopo 15 minuti senza richieste); serve la stessa chiave di accesso.",
+        "percorsi_sul_server": {k: getattr(r, k).percorso for k in ("sprite_sheet", "json_dati", "anteprima", "anteprima_gif", "riferimento", "ritratto")},
         "foglio": m["foglio"], "animazione": m["animazione"], "seed": m["seed"], "stile": m["stile"], "palette": [p["colore"] for p in m["palette"]],
         "neuroni_usati": m["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"],
+        "metadati_sprite_sheet": m,
     }
-    import json
-    return [json.dumps(riassunto, ensure_ascii=False, indent=1), ImmagineMCP(path=r.anteprima.percorso)]
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1),
+            ImmagineMCP(path=r.sprite_sheet.percorso), ImmagineMCP(path=r.anteprima.percorso)]
 
 
 def generate_character_impl(req: RichiestaPersonaggio):

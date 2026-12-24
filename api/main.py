@@ -1,56 +1,118 @@
-"""GPverse Graphics Service — API REST (FastAPI, OpenAPI su /docs e /openapi.json).
+"""GPverse Graphics Service — servizio online unico: API REST (OpenAPI su /docs), MCP (/mcp) e pagina di prova (/debug).
 
-Avvio:  uvicorn api.main:app --port 8000
+Avvio locale:  uvicorn api.main:app --port 8000
+Su Render:     uvicorn api.main:app --host 0.0.0.0 --port $PORT   (vedi render.yaml)
+
+Accesso: per generare serve la chiave GPVERSE_CHIAVE, nell'intestazione
+    Authorization: Bearer <chiave>     oppure     X-GPverse-Chiave: <chiave>
+Senza chiave configurata sul server, la generazione resta spenta (nessuno può consumare la quota).
 """
 from __future__ import annotations
 
+import contextlib
+import os
+import secrets
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fastapi import FastAPI, HTTPException  # noqa: E402
+from fastapi import FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.concurrency import run_in_threadpool  # noqa: E402
-from fastapi.responses import FileResponse  # noqa: E402
-from fastapi.staticfiles import StaticFiles  # noqa: E402
+from fastapi.responses import FileResponse, JSONResponse, Response  # noqa: E402
 
-from service import FIRMA, NOME, NOVITA, VERSIONE  # noqa: E402
+from mcp_server.server import mcp  # noqa: E402
+from service import FIRMA, FIRMA_CODIFICATA, NOME, NOVITA, VERSIONE  # noqa: E402
 from service.character import generate_character, stima_neuroni  # noqa: E402
 from service.config import CONFIG  # noqa: E402
+from service.consegna import con_dati, zip_lavoro  # noqa: E402
 from service.models import RichiestaPersonaggio, RisultatoPersonaggio  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 
-app = FastAPI(
-    title=NOME, version=VERSIONE,
-    description=f"Servizio grafico headless per AI e programmi. {FIRMA}. Usa solo la quota gratuita di Cloudflare Workers AI e si ferma quando finisce (HTTP 429).",
-)
 CONFIG.cartella_output.mkdir(parents=True, exist_ok=True)
-app.mount("/output", StaticFiles(directory=CONFIG.cartella_output), name="output")
+PROTETTI = ("/v1/generate_character", "/v1/lavori", "/mcp")
+
+# MCP in modalità senza sessioni: adatta a un server gratuito che si spegne e si riaccende
+_app_mcp = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True, host="0.0.0.0")
+
+
+@contextlib.asynccontextmanager
+async def _ciclo(_app):
+    async with mcp.session_manager.run():
+        yield
+
+
+app = FastAPI(
+    title=NOME, version=VERSIONE, lifespan=_ciclo,
+    description=(f"Servizio grafico headless per AI e programmi. {FIRMA}. Usa solo la quota gratuita di Cloudflare Workers AI "
+                 "e si ferma quando finisce (HTTP 429). I file tornano nella risposta: il server online non li conserva."),
+)
+
+
+def _chiave_valida(req: Request) -> bool:
+    attesa = os.getenv("GPVERSE_CHIAVE", "")
+    data = req.headers.get("x-gpverse-chiave") or req.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    return bool(attesa) and bool(data) and secrets.compare_digest(data.encode(), attesa.encode())
+
+
+@app.middleware("http")
+async def _accesso(req: Request, call_next):
+    if req.url.path.startswith(PROTETTI) and req.method != "OPTIONS":
+        if not os.getenv("GPVERSE_CHIAVE"):
+            return JSONResponse({"detail": "Generazione spenta: sul server manca GPVERSE_CHIAVE."}, status_code=503)
+        if not _chiave_valida(req):
+            return JSONResponse({"detail": "Chiave di accesso mancante o errata."}, status_code=401)
+    r = await call_next(req)
+    r.headers["X-GPverse-Firma"] = FIRMA_CODIFICATA
+    return r
+
+
+@app.get("/", include_in_schema=False)
+def radice():
+    return {"servizio": NOME, "versione": VERSIONE, "docs": "/docs", "mcp": "/mcp", "prova": "/debug"}
 
 
 @app.get("/v1/info", summary="Versione, novità e stato")
 def info():
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "configurato": CONFIG.pronta(), "quota": REGISTRO.stato()}
+    return {"servizio": NOME, "versione": VERSIONE, "firma": FIRMA, "novita": NOVITA.get(VERSIONE, []),
+            "configurato": CONFIG.pronta(), "accesso_protetto": bool(os.getenv("GPVERSE_CHIAVE")), "quota": REGISTRO.stato()}
 
 
 @app.get("/v1/quota", summary="Quota gratuita di oggi")
 def quota(angolazioni: int = 4, fotogrammi: int = 4):
     s = REGISTRO.stato()
     s["stima_personaggio"] = stima_neuroni(RichiestaPersonaggio(descrizione="stima", angolazioni=angolazioni, fotogrammi=fotogrammi))
+    s["nota"] = "Il contatore riparte quando il server si riaccende; il limite vero lo applica Cloudflare (10.000 neuroni/giorno)."
     return s
 
 
 @app.post("/v1/generate_character", response_model=RisultatoPersonaggio, summary="Genera un personaggio (foglio sprite + JSON + anteprime)",
-          responses={429: {"description": "Quota gratuita esaurita: il servizio si ferma"}, 402: {"description": "Il modello richiederebbe un piano a pagamento"}})
-async def api_generate_character(req: RichiestaPersonaggio):
+          responses={401: {"description": "Chiave di accesso mancante o errata"}, 429: {"description": "Quota gratuita esaurita: il servizio si ferma"},
+                     402: {"description": "Il modello richiederebbe un piano a pagamento"}})
+async def api_generate_character(req: RichiestaPersonaggio, file_inclusi: bool = True):
+    """Con `file_inclusi=true` (predefinito) ogni file arriva in `dati_base64`. Lo ZIP completo è su
+    `/v1/lavori/{id}.zip` finché il server resta acceso (si spegne dopo 15 minuti di inattività)."""
     try:
-        return await run_in_threadpool(generate_character, req)
+        r = await run_in_threadpool(generate_character, req)
     except QuotaEsaurita as e:
         raise HTTPException(429, str(e))
     except PianoNonGratuito as e:
         raise HTTPException(402, str(e))
+    return con_dati(r) if file_inclusi else r
+
+
+@app.get("/v1/lavori/{lavoro}.zip", summary="ZIP di un lavoro appena generato (solo finché il server resta acceso)")
+def scarica_zip(lavoro: str):
+    cart = (CONFIG.cartella_output / lavoro).resolve()
+    if cart.parent != CONFIG.cartella_output.resolve() or not cart.is_dir():
+        raise HTTPException(404, "Lavoro non trovato: il server si è riavviato e i file temporanei sono stati cancellati.")
+    return Response(zip_lavoro(cart), media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="{lavoro}.zip"'})
 
 
 @app.get("/debug", include_in_schema=False)
 def debug():
     return FileResponse(Path(__file__).with_name("debug.html"))
+
+
+# Endpoint MCP (Streamable HTTP) nello stesso servizio
+app.router.routes.extend(_app_mcp.routes)

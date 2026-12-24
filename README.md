@@ -56,3 +56,21 @@ python -m pytest -q -s tests/test_accettazione.py  # il calciatore con il modell
 
 ---
 GPverse — Paolo
+
+## Online su Render (gratis)
+Il file `render.yaml` descrive il servizio: piano free, nessuna carta, branch `graphics-service`.
+Un solo indirizzo offre `/debug` (pagina di prova), `/docs` (OpenAPI), `/v1/...` (REST) e `/mcp` (MCP Streamable HTTP).
+
+- **Segreti** (mai nel repository): `CF_ACCOUNT_ID` e `CF_API_TOKEN` si inseriscono nella dashboard di Render;
+  `GPVERSE_CHIAVE` la genera Render a caso. Senza chiave la generazione resta spenta.
+- **Chiave nelle richieste:** `Authorization: Bearer <chiave>` oppure `X-GPverse-Chiave: <chiave>`.
+- **File:** il disco di Render è temporaneo, quindi i file tornano nella risposta (`dati_base64`, immagini MCP).
+  Lo ZIP `/v1/lavori/{id}.zip` resta scaricabile solo finché il server è acceso.
+- **Sospensione:** dopo 15 minuti senza richieste il server si spegne; la richiesta successiva aspetta circa un minuto.
+- **RAM:** con lo scontorno a colore il picco misurato è di circa 135 MB (limite free 512 MB). Non installare rembg su Render.
+
+MCP remoto per Claude Code (`.mcp.json` del progetto che usa il servizio; la chiave sta in una variabile d'ambiente, non nel file):
+```json
+{"mcpServers": {"gpverse-graphics": {"type": "http", "url": "https://<tuo-servizio>.onrender.com/mcp",
+  "headers": {"Authorization": "Bearer ${GPVERSE_CHIAVE}"}}}}
+```
