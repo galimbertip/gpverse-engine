@@ -205,7 +205,7 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
             if ruolo == "medio":
                 liv, margini = togli_margini(liv)
             # punto di ripetizione scelto dove inizio e fine si somigliano: niente sovrapposizioni "fantasma"
-            liv, ripetizione = rendi_ripetibile(liv, o * 2)
+            liv, ripetizione = rendi_ripetibile(liv, o * 2, proteggi_alti=ruolo == "medio")
             if pixel:
                 liv = pixel_art(liv, max(64, h // 4), req.palette)
             livelli.append(liv)

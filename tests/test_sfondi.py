@@ -231,3 +231,32 @@ def test_animazione_cielo_sfumato():
     g = gif_parallasse([Image.fromarray(a).convert("RGBA"), Image.fromarray(v)], [0.1, 1.0], fotogrammi=4)
     r = np.asarray(g[2].convert("RGB")).astype(float)[:200].mean(1)
     assert len(g) == 4 and np.abs(r - a[:200].mean(1)).max() < 12
+
+
+def test_tribuna_con_lati_inclinati_senza_incavo():
+    """Come nella prova V.0.5.3: lati obliqui che, affiancati, lasciavano una V di cielo."""
+    from service.imaging import rendi_ripetibile, togli_margini
+    img = Image.new("RGBA", (900, 480)); d = ImageDraw.Draw(img)
+    d.polygon([(0, 480), (0, 330), (50, 180), (850, 180), (899, 330), (899, 480)], fill=(60, 90, 150, 255))
+    d.rectangle((0, 0, 1, 480), fill=(60, 90, 150, 255))       # due colonne sporche sull'orlo non devono ingannare la misura
+    t, tolti = togli_margini(img)
+    assert 40 < tolti < 100
+    r, _ = rendi_ripetibile(t, 200)
+    alt = (np.array(r)[..., 3] > 40).sum(0)
+    assert alt.min() > 0.85 * alt.max()
+    # palazzi di altezze molto diverse: non si butta via più di un quinto per pareggiare i lati
+    img = Image.new("RGBA", (900, 480)); d = ImageDraw.Draw(img)
+    d.rectangle((0, 380, 300, 480), fill=(80, 80, 80, 255)); d.rectangle((301, 100, 899, 480), fill=(80, 80, 80, 255))
+    assert togli_margini(img)[1] == 0
+
+
+@pytest.mark.parametrize("x", [6, 30, 90])
+def test_riflettori_vicino_ai_bordi_restano(x):
+    from service.imaging import rendi_ripetibile
+    img = Image.new("RGBA", (900, 480)); d = ImageDraw.Draw(img)
+    d.rectangle((0, 200, 899, 480), fill=(60, 90, 150, 255))
+    for x0 in (x, 899 - x - 60):
+        d.rectangle((x0, 20, x0 + 60, 70), fill=(250, 250, 255, 255)); d.rectangle((x0 + 28, 70, x0 + 32, 200), fill=(90, 90, 120, 255))
+    r, come = rendi_ripetibile(img, 200, proteggi_alti=True)
+    fari = (np.array(r)[45, :, 3] > 200).sum()
+    assert fari == 61 * (4 if come == "specchiato" else 2), "nessun riflettore perso o tagliato"

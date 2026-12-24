@@ -2,6 +2,10 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.5.4 — 2026-12-24
+- Livello vicino: chiesti solo il terreno e i dettagli che ne fanno parte (righe, ciuffi d'erba, sassi); esclusi oggetti lasciati a terra e rifiuti
+- Livello medio: vengono tagliati anche i lati inclinati, se basta togliere al massimo un quinto della larghezza; il punto di ripetizione non elimina riflettori e torri vicini ai bordi
+
 ## V.0.5.3 — 2026-12-24
 - Livello medio: chiesto come fila continua tagliata dai bordi, senza fasci di luce; i lati vuoti vengono tolti (`margini_tolti`) e la base poggia sempre sul terreno, anche se il modello la disegna sospesa
 - Livello vicino: solo oggetti bassi e distanziati, niente porte, panchine, tettoie o schermi; se è più alto del 33% dell'immagine viene rifatto una volta (`controllo_altezza`)

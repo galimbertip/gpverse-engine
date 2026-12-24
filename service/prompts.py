@@ -164,9 +164,9 @@ _ROSA_NELLA_SCENA = re.compile(r"\b(pink|magenta|fuchsia|purple|violet|rosa|fucs
 SISTEMA_PIANI = {
     "medio": ("You plan the layers of a 2D game background. Given a place, name only the large structures that stand in the middle distance there, the ones that make the "
               "place recognizable, as a long continuous row seen from the front, in one short English phrase of at most 20 words. No sky, no mountains, no ground, no light beams, no people moving in the foreground. Answer with the phrase only."),
-    "vicino": ("You plan the layers of a 2D game background. Given a place, name the ground surface that is found right there and one or two kinds of small things, lower than a person's knee, that are "
-               "typically found on it, in one short English phrase of at most 20 words, starting with 'a strip of'. No sky, no buildings, no shelters, no benches, no goals, no screens, "
-               "no people, no vehicles, no signs, no text. Answer with the phrase only."),
+    "vicino": ("You plan the layers of a 2D game background. Given a place, name the ground surface that is found right there and one or two details that are part of the ground itself, painted on it or "
+               "growing from it (such as painted lines, tufts of grass, small stones, fallen leaves in a forest), only if they truly belong there, in one short English phrase of at most 20 words, starting with 'a strip of'. No sky, no buildings, no shelters, no benches, no goals, no screens, "
+               "no people, no vehicles, no signs, no text, no loose or dropped items, no clothes, no shoes, no litter. Answer with the phrase only."),
 }
 
 
@@ -226,11 +226,11 @@ def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | N
         nome = CHIAVI[chiave][0]
         return " ".join(x for x in [
             f"Isolated cut-out asset on a flat solid {nome} chroma key background: the foreground strip of a 2D side-scrolling game.",
-            f"The asset is only {oggetti or RUOLI_LIVELLO[ruolo]}, crossing the whole width along the bottom edge and continuing seamlessly to the left and to the right. The ground is flat and takes the bottom sixth of the image; the things on it are few, small and low, each one separate from the others with wide empty space between them, so that the view behind stays open.",
+            f"The asset is only {oggetti or RUOLI_LIVELLO[ruolo]}, crossing the whole width along the bottom edge and continuing seamlessly to the left and to the right. The ground is flat and takes the bottom sixth of the image; any details on it are few, small and low, each one separate from the others with wide empty space between them, so that the view behind stays open.",
             f"The whole upper three quarters are plain uniform {nome}, and the same {nome} is visible directly behind and between the objects, right down to the ground.",
             f"The ground and the objects belong to this place and have its lighting, but the place itself is not drawn: {scena_en}.",
             "In the art style of the last reference image." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette),
-            "Plain unmarked objects, no vehicles, " + _NESSUNO + "."] if x)
+            "Clean, well-kept ground: no litter, no shoes, no clothes, no bags, no dropped items, no vehicles, " + _NESSUNO + "."] if x)
     base = f"{NOMI_LIVELLO_EN[ruolo]} layer of a 2D side-scrolling game level: {scena_en}."
     if ruolo == "lontano":
         corpo = [RUOLI_LIVELLO[ruolo] + ", wide panoramic view filling the whole image, flat even lighting, continues seamlessly to the left and to the right."]

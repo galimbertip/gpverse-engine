@@ -497,13 +497,23 @@ def salto_giunzione(liv: Image.Image, bordo: int = 8) -> float:
     return float(np.sqrt(((s - d)[r] ** 2).mean())) if r.any() else 0.0
 
 
-def rendi_ripetibile(img: Image.Image, cerca: int, massimo: float = 45) -> tuple[Image.Image, str]:
+def rendi_ripetibile(img: Image.Image, cerca: int, massimo: float = 45, proteggi_alti: bool = False) -> tuple[Image.Image, str]:
     """Miglior taglio; se inizio e fine sono comunque troppo diversi (un cespuglio contro un muro) l'immagine viene
-    affiancata alla sua copia specchiata: larga il doppio, ma senza nessun taglio."""
-    t = ciclo_miglior_taglio(img, cerca)
-    if salto_giunzione(t) <= massimo:
-        return t, "miglior taglio"
-    a = np.asarray(img.convert("RGBA"))[:, 6:-6]        # via gli orli estremi, dove il modello sbava
+    affiancata alla sua copia specchiata: larga il doppio, ma senza nessun taglio.
+    Con `proteggi_alti` il taglio non attraversa e non scarta ciò che spicca in altezza vicino ai lati (riflettori, torri)."""
+    orlo = 6                                            # via gli orli estremi, dove il modello sbava
+    if proteggi_alti:
+        alt = (np.asarray(img.convert("RGBA"))[..., 3] > 40).sum(0)
+        spicca = np.flatnonzero(alt > 1.15 * np.median(alt[alt > 0])) if alt.any() else np.array([], int)
+        if len(spicca):
+            libero = int(min(spicca[0], img.width - 1 - spicca[-1])) - 10
+            cerca = min(cerca, libero)
+            orlo = max(0, min(orlo, libero))
+    if cerca >= 8:
+        t = ciclo_miglior_taglio(img, cerca)
+        if salto_giunzione(t) <= massimo:
+            return t, "miglior taglio"
+    a = np.asarray(img.convert("RGBA"))[:, orlo:img.width - orlo]
     return Image.fromarray(np.concatenate([a, a[:, ::-1]], axis=1), "RGBA"), "specchiato"
 
 
@@ -538,13 +548,21 @@ def alza(liv: Image.Image, dy: int) -> tuple[Image.Image, int]:
     return Image.fromarray(np.concatenate([corpo, np.repeat(corpo[-1:], manca, axis=0)]), "RGBA"), su
 
 
-def togli_margini(liv: Image.Image, quota: float = 0.25) -> tuple[Image.Image, int]:
+def togli_margini(liv: Image.Image, quota: float = 0.25, quota_piena: float = 0.88) -> tuple[Image.Image, int]:
     """Se la figura è isolata al centro, toglie ai lati le colonne vuote o quasi (più basse di `quota` × la mediana), così le copie
-    affiancate si toccano. Restituisce anche i pixel tolti; non scende sotto metà larghezza."""
+    affiancate si toccano. Se bastano pochi pixel (al massimo un quinto della larghezza) taglia anche i lati inclinati, fino a
+    `quota_piena`: altrimenti tra due tribune resta un incavo a V. Restituisce anche i pixel tolti; non scende sotto metà larghezza."""
     alt = (np.asarray(liv.convert("RGBA"))[..., 3] > 40).sum(0)
     if not alt.any():
         return liv, 0
-    alte = np.flatnonzero(alt >= quota * np.median(alt[alt > 0]))
+    # mediana mobile: una colonna sporca isolata sull'orlo non deve contare come figura
+    alt = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(alt, 5, mode="reflect"), 11), axis=1)
+    if not alt.any():
+        return liv, 0
+    mediana = np.median(alt[alt > 0])
+    alte = np.flatnonzero(alt >= quota_piena * mediana)
+    if alte[-1] + 1 - alte[0] < liv.width * 0.8:
+        alte = np.flatnonzero(alt >= quota * mediana)
     x0, x1 = int(alte[0]), int(alte[-1]) + 1
     tolti = liv.width - (x1 - x0)
     if tolti < liv.width * 0.02 or x1 - x0 < liv.width * 0.5:
