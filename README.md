@@ -29,6 +29,15 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio. Non esiste 
 ```
 Tool: `generate_character`, `generate_background`, `generate_object`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
+**Collegare un progetto al servizio online** (Claude Code):
+1. una volta sola: `python3 client/salva_chiave.py` chiede la chiave senza mostrarla e la salva in `~/.config/gpverse/chiave` (permessi 600);
+2. nel progetto, `.mcp.json`:
+```json
+{ "mcpServers": { "gpverse-graphics": { "type": "http", "url": "https://gpverse-graphics.onrender.com/mcp",
+  "headersHelper": "python3 /percorso/gpverse-engine/client/intestazione.py", "timeout": 600000 } } }
+```
+3. dopo ogni generazione: `python3 client/scarica.py <id> <cartella>` salva i file nel progetto.
+
 **REST**: `uvicorn api.main:app --port 8000` → OpenAPI su `/docs`, pagina di prova minima su `/debug`.
 ```bash
 curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/json' \
