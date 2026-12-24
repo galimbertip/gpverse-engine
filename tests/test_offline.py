@@ -245,4 +245,19 @@ def test_fotogramma_frontale_viene_rifatto(tmp_path, reg, monkeypatch):
     res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=3, cella=64), fornitore=f, cartella=tmp_path)
     assert len(f.chiamate) == 5, "riferimento + 3 righe + 1 fotogramma rifatto"
     meta = json.loads(Path(res.json_dati.percorso).read_text())
-    assert meta["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_frontali_corretti"] == {"1": "rigenerato"}
+    assert meta["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_corretti"] == {"1": "rigenerato"}
+
+
+def test_riconosce_fotogramma_di_spalle_nella_riga_frontale():
+    from service.imaging import fotogrammi_girati
+
+    def figura(di_spalle):
+        f = Image.new("RGBA", (80, 200), (0, 0, 0, 0)); d = ImageDraw.Draw(f)
+        d.ellipse((25, 0, 55, 34), fill=(20, 20, 20, 255))                         # capelli
+        if not di_spalle:
+            d.ellipse((29, 8, 51, 34), fill=(200, 150, 110, 255))                  # viso
+        d.rectangle((20, 34, 60, 195), fill=(240, 240, 240, 255))
+        return f
+
+    assert fotogrammi_girati([figura(False), figura(False), figura(True), figura(False)]) == [2]
+    assert fotogrammi_girati([figura(True)] * 4) == []

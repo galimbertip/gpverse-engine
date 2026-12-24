@@ -31,6 +31,7 @@ VISTE = {
 }
 # viste in cui il viso guarda verso sinistra: il servizio controlla la direzione e, se serve, specchia
 GUARDA_A_SINISTRA = {"sinistra", "fronte_sinistra"}
+PROFILI = {"sinistra"}  # qui l'errore tipico è il fotogramma girato verso la camera; nelle altre viste è quello girato di spalle o viceversa
 
 
 ANIMAZIONI = {

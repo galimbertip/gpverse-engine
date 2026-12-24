@@ -229,6 +229,23 @@ def fotogrammi_frontali(frames: list[Image.Image]) -> list[int]:
     return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.06 and lv > ml * 1.15]
 
 
+def fotogrammi_girati(frames: list[Image.Image]) -> list[int]:
+    """In una riga di fronte o di spalle, i fotogrammi girati dalla parte opposta (di spalle nella riga
+    frontale o viceversa): la testa è molto più scura o più chiara (capelli contro viso) del resto della riga."""
+    if len(frames) < 3:
+        return []
+    lum = []
+    for f in frames:
+        t = _testa(f, 0.12)
+        m = t[..., 3] > 128
+        lum.append(float((0.299 * t[..., 0] + 0.587 * t[..., 1] + 0.114 * t[..., 2])[m].mean()) if m.sum() >= 10 else None)
+    valide = [v for v in lum if v is not None]
+    if len(valide) < 3:
+        return []
+    med = float(np.median(valide))
+    return [i for i, v in enumerate(lum) if v is not None and abs(v - med) > max(12.0, 0.3 * med)]
+
+
 def orienta_profilo(frames: list[Image.Image], minimo: float = 0.01) -> tuple[list[Image.Image], dict]:
     """Riga di profilo che deve guardare a sinistra: ogni fotogramma il cui viso guarda a destra viene
     specchiato. Se un fotogramma è incerto (punteggio quasi zero) segue la maggioranza della riga."""

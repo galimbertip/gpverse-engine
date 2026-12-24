@@ -25,9 +25,9 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
-from .imaging import fotogrammi_frontali, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
+from .imaging import fotogrammi_frontali, fotogrammi_girati, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -66,9 +66,9 @@ def stima_neuroni(r: RichiestaPersonaggio) -> float:
     tot = costo_testo(len(SISTEMA_TRADUZIONE) + len(r.descrizione), 200)
     tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
     tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
-    # margine: un fotogramma rifatto per ogni riga di profilo (se il modello ne gira uno verso la camera)
+    # margine: un fotogramma rifatto (se il modello ne gira uno dalla parte sbagliata)
     if r.fotogrammi >= 3:
-        tot += sum(1 for v in uniche if v[0] in GUARDA_A_SINISTRA) * costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)])
+        tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)])  # margine per un fotogramma rifatto
     return round(tot, 1)
 
 
@@ -147,30 +147,31 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             frames += fs
             metodi_sep[nome] = metodo
             prompts_righe[nome] = p
-        if nome in GUARDA_A_SINISTRA and req.fotogrammi >= 1:
-            info_rif = {}
-            sbagliati = fotogrammi_frontali(frames)
-            buoni = [i for i in range(len(frames)) if i not in sbagliati]
-            for i in sbagliati:
-                if not buoni:
-                    break
-                esempio = _su_fondo(frames[buoni[0]], colore_chiave)
-                pf = prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave)
-                try:
-                    gf = fornitore.genera(pf, 512, RIGA_H, seed + 100 + i, [refs_modello[0], esempio])
-                except QuotaEsaurita:
-                    raise
-                neuroni += gf.neuroni
-                gf.immagine.save(grezzi / f"rifatto_{nome}_{i}.jpg", quality=92)
-                nuovo = ritaglia(scontorna(gf.immagine, chiave=colore_chiave)[0])
-                if i not in fotogrammi_frontali(frames[:i] + [nuovo] + frames[i + 1:]):
-                    frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
-                else:  # ancora frontale: copio il fotogramma della stessa fase con l'altra gamba (a metà ciclo)
-                    j = (i + len(frames) // 2) % len(frames)
-                    frames[i] = frames[j if j in buoni else buoni[0]].copy(); info_rif[str(i)] = f"copiato dal fotogramma {j if j in buoni else buoni[0]}"
-            frames, info_dir = orienta_profilo(frames)
-            info_dir["fotogrammi_frontali_corretti"] = info_rif
-            direzioni[nome] = info_dir
+        # controllo dei fotogrammi girati dalla parte sbagliata: li rifaccio uno per uno
+        rileva = fotogrammi_frontali if nome in PROFILI else fotogrammi_girati
+        info_rif = {}
+        sbagliati = rileva(frames)
+        buoni = [i for i in range(len(frames)) if i not in sbagliati]
+        for i in sbagliati:
+            if not buoni:
+                break
+            esempio = _su_fondo(frames[buoni[0]], colore_chiave)
+            pf = prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave)
+            gf = fornitore.genera(pf, 512, RIGA_H, seed + 100 + i, [refs_modello[0], esempio])
+            neuroni += gf.neuroni
+            gf.immagine.save(grezzi / f"rifatto_{nome}_{i}.jpg", quality=92)
+            nuovo = ritaglia(scontorna(gf.immagine, chiave=colore_chiave)[0])
+            if i not in rileva(frames[:i] + [nuovo] + frames[i + 1:]):
+                frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
+            else:  # ancora sbagliato: copio la stessa fase del passo con l'altra gamba (a metà ciclo)
+                j = (i + len(frames) // 2) % len(frames)
+                j = j if j in buoni else buoni[0]
+                frames[i] = frames[j].copy(); info_rif[str(i)] = f"copiato dal fotogramma {j}"
+        info_dir = {"fotogrammi_corretti": info_rif}
+        if nome in GUARDA_A_SINISTRA:
+            frames, d = orienta_profilo(frames)
+            info_dir.update(d)
+        direzioni[nome] = info_dir
         righe_per_vista[nome] = frames
     for nome, _, specchio in VISTE[req.angolazioni]:
         if specchio:
