@@ -446,6 +446,49 @@ def ciclo_miglior_taglio(img: Image.Image, cerca: int, fusione: int = 8) -> Imag
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGBA")
 
 
+def togli_cielo(liv: Image.Image, lontano: Image.Image, tolleranza: float = 34, stacco: int = 4) -> tuple[Image.Image, float]:
+    """Livello vicino: trova il cielo o le colline che il modello ha ridisegnato sopra gli oggetti.
+
+    In ogni colonna scende dal bordo superiore finché incontra pixel uniformi con i colori del livello lontano, e si
+    ferma al primo oggetto (almeno `stacco` pixel diversi di fila). Restituisce il livello ripulito e la quota di
+    figura che era cielo (0 = nessuna). Prato, muretti e pali restano."""
+    tutto = np.array(liv.convert("RGBA"))
+    righe_piene = np.flatnonzero((tutto[..., 3] > 40).any(1))
+    if len(righe_piene) < 16:
+        return liv, 0.0
+    a = tutto[righe_piene[0]:]              # solo la parte disegnata: di solito è un terzo dell'immagine
+    H, W = a.shape[:2]
+    pieno = a[..., 3] > 40
+    colori = np.asarray(lontano.convert("RGB").resize((48, 48), Image.BILINEAR).quantize(12).convert("RGB")).reshape(-1, 3)
+    colori = np.unique(colori, axis=0).astype(np.float32)
+    rgb = np.asarray(Image.fromarray(a[..., :3]).filter(ImageFilter.BoxBlur(1))).astype(np.float32)
+    dist = np.full((H, W), 1e9, np.float32)
+    for c in colori:
+        dist = np.minimum(dist, ((rgb - c) ** 2).sum(-1))
+    lum = rgb.mean(-1)
+    gy, gx = np.gradient(lum)
+    cielo = (dist < tolleranza ** 2) & (np.hypot(gx, gy) < 7)
+    oggetto = pieno & ~cielo
+    # un oggetto conta solo se continua per `stacco` pixel verso il basso: granelli e rumore no
+    lungo = oggetto.copy()
+    for k in range(1, stacco):
+        lungo[:-k] &= oggetto[k:]
+        lungo[-k:] = False
+    # l'orlo superiore dello scontorno è sempre un bordo netto: non è un oggetto
+    cima = np.where(pieno.any(0), pieno.argmax(0), H)
+    righe = np.arange(H)[:, None]
+    lungo &= righe >= cima[None, :] + 6
+    inizio = np.where(lungo.any(0), lungo.argmax(0), H)
+    via = pieno & (righe < inizio[None, :])
+    if (inizio >= H).mean() > 0.15:
+        return liv, 0.0                     # il terreno stesso ha i colori dello sfondo (prato davanti a colline verdi): non si può distinguere, non tocco niente
+    alte = (inizio - cima) > max(8, tutto.shape[0] * 0.02)           # pochi pixel di orlo non sono cielo
+    via &= alte[None, :]
+    quota = float(via.sum() / pieno.sum())
+    a[..., 3] = np.where(via, 0, a[..., 3])     # a è una finestra su tutto
+    return Image.fromarray(tutto, "RGBA"), quota
+
+
 def ridimensiona_ciclico(img: Image.Image, w: int, h: int, margine: int = 8) -> Image.Image:
     """Ridimensiona un'immagine ripetibile senza rovinare la ripetizione (bordi presi dal lato opposto)."""
     a = np.asarray(img.convert("RGBA"))

@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.5.1 — 2026-12-24
+- Parallasse, livello vicino: richiesta riscritta (prima il fondo da scontornare, la scena solo come contesto) e niente immagine del livello lontano come riferimento, da cui il modello copiava cielo e colline
+- Controllo automatico `controllo_cielo` nel JSON: se oltre il 12% del livello vicino è cielo, viene rifatto una volta (circa 120 neuroni in più); se non basta, il cielo viene tolto lasciando terreno e oggetti
+- Niente cartelloni pubblicitari nella richiesta: portavano scritte e finte marche
+
 ## V.0.5.0 — 2026-12-24
 - `generate_ui_kit` (MCP, REST `/v1/generate_ui_kit`, CLI `kit`, pagina di prova): design system con colori per ruolo ricavati da tema, colori nominati o palette; testi scelti per contrasto
   - `kit.html`, `kit.css`, `icone.svg` per il web; `svg/` e `png/` con margini 9-slice per i giochi; `kit.json` con colori, misure, contrasti ed esempi

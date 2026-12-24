@@ -171,8 +171,7 @@ RUOLI_LIVELLO = {
                 "no stands, no buildings, no towers or large structures in the foreground or middle distance, because nearer layers will be drawn on top"),
     "lontano_medio": "Only far-middle elements such as distant hills, far buildings or far tree lines",
     "medio": "Only middle-distance elements such as buildings, stands, trees or hills, whatever fits the scene",
-    "vicino": ("Only the closest foreground elements, large because they are near the camera, filling the bottom third of the image: a ground strip plus "
-               "things such as grass, low walls, fences, advertising boards without text, rocks or bushes, whatever fits the scene; no vehicles"),
+    "vicino": "a strip of ground along the bottom edge with a few low objects standing on it, such as tufts of grass, a low wall, a railing, rocks or bushes, whatever belongs there",
 }
 
 
@@ -198,6 +197,16 @@ def ruoli_per_livelli(n: int) -> list[str]:
 
 
 def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool) -> str:
+    if ruolo == "vicino":
+        # il fondo da scontornare viene prima di tutto e la scena è solo un contesto: altrimenti il modello ridisegna anche cielo e colline
+        nome = CHIAVI[chiave][0]
+        return " ".join(x for x in [
+            f"Isolated cut-out asset on a flat solid {nome} chroma key background: the foreground strip of a 2D side-scrolling game.",
+            f"The asset is only {RUOLI_LIVELLO[ruolo]}, large because it is close to the camera, filling the bottom third of the image across its whole width and continuing seamlessly to the left and to the right.",
+            f"The whole upper two thirds are plain uniform {nome}, and the same {nome} is visible directly behind and between the objects, right down to the ground.",
+            f"The ground and the objects belong to this place and have its lighting, but the place itself is not drawn: {scena_en}.",
+            "In the art style of the last reference image." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette),
+            "Plain unmarked objects, no vehicles, " + _NESSUNO + "."] if x)
     base = f"{NOMI_LIVELLO_EN[ruolo]} layer of a 2D side-scrolling game level: {scena_en}."
     if ruolo == "lontano":
         corpo = [RUOLI_LIVELLO[ruolo] + ", wide panoramic view filling the whole image, flat even lighting, continues seamlessly to the left and to the right."]

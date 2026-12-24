@@ -20,7 +20,7 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (anteprima_tile, ciclo_miglior_taglio, componi_parallasse, gif_parallasse, palette, pixel_art, rendi_ciclico,
+from .imaging import (anteprima_tile, ciclo_miglior_taglio, componi_parallasse, gif_parallasse, palette, pixel_art, rendi_ciclico, togli_cielo,
                       ridimensiona_ciclico, scontorna)
 from .models import FileAsset, RichiestaSfondo, RisultatoSfondo
 from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_SCENA, chiave_sfondo, prompt_livello, prompt_scena, prompt_tile,
@@ -28,6 +28,8 @@ from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_SCENA, chiave_sfondo, prompt_li
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 TILE_GEN = 512                     # una sola tessera 512×512: costa il minimo
+
+CIELO_MAX = 0.12                   # oltre questa quota di cielo il livello vicino viene rifatto o ripulito
 
 
 def _al16(x: int) -> int:
@@ -47,7 +49,8 @@ def stima_neuroni_sfondo(r: RichiestaSfondo) -> float:
     if r.tipo == "scena":
         return round(tot + costo_klein4b(w, h, stile_in), 1)
     tot += costo_klein4b(w, h, stile_in)
-    tot += (r.livelli - 1) * costo_klein4b(w, h, [(500, round(500 * h / w))] + stile_in)
+    if r.livelli > 1:       # il livello vicino non riceve il lontano; margine per rifarlo una volta
+        tot += (r.livelli - 2) * costo_klein4b(w, h, [(500, round(500 * h / w))] + stile_in) + 2 * costo_klein4b(w, h, stile_in)
     return round(tot, 1)
 
 
@@ -130,7 +133,8 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
         lontano_ref = None
         for i, ruolo in enumerate(ruoli):
             p = prompt_livello(scena_en, ruolo, req.stile, req.palette, chiave, stile_ref is not None)
-            refs = ([lontano_ref] if lontano_ref is not None else []) + refs_stile
+            # il vicino non riceve il lontano come riferimento: il modello ne copierebbe il cielo dietro gli oggetti
+            refs = ([lontano_ref] if lontano_ref is not None and ruolo != "vicino" else []) + refs_stile
             g = fornitore.genera(p, w, h, seed + i, refs or None)
             neuroni += g.neuroni; prompts[f"livello_{i}"] = p
             g.immagine.save(grezzi / f"livello_{i}_{ruolo}.jpg", quality=92)
@@ -140,6 +144,25 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
                 metodo = "opaco"
             else:
                 liv, metodo = scontorna(g.immagine, chiave=colore)
+            info_cielo = None
+            if ruolo == "vicino":
+                pulito, quota = togli_cielo(liv, lontano_ref)
+                info_cielo = {"cielo_trovato": round(quota, 3), "rifatto": False}
+                if quota > CIELO_MAX:
+                    try:
+                        g2 = fornitore.genera(p, w, h, seed + 70, refs or None)
+                        neuroni += g2.neuroni
+                        g2.immagine.save(grezzi / f"livello_{i}_{ruolo}_rifatto.jpg", quality=92)
+                        liv2, met2 = scontorna(g2.immagine, chiave=colore)
+                        pul2, quota2 = togli_cielo(liv2, lontano_ref)
+                        if quota2 < quota:
+                            pulito, quota, metodo, liv = pul2, quota2, met2, liv2
+                            info_cielo.update(rifatto=True, cielo_dopo=round(quota2, 3))
+                    except Exception as e:      # quota finita o errore: tengo il primo, ripulito
+                        log.append(f"livello vicino non rifatto ({type(e).__name__})")
+                if quota > CIELO_MAX:
+                    liv = pulito
+                    info_cielo["cielo_tolto"] = True
             # punto di ripetizione scelto dove inizio e fine si somigliano: niente sovrapposizioni "fantasma"
             liv = ciclo_miglior_taglio(liv, o * 2)
             if pixel:
@@ -147,7 +170,8 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
             livelli.append(liv)
             files[f"livello_{i}"] = _salva(liv, out / f"livello_{i}_{ruolo}.png")
             info_liv.append({"indice": i, "ruolo": ruolo, "file": f"livello_{i}_{ruolo}.png", "larghezza_ciclo": liv.width, "altezza": liv.height,
-                             "fattore_parallasse": fattori[i], "trasparente": ruolo != "lontano", "scontorno": metodo})
+                             "fattore_parallasse": fattori[i], "trasparente": ruolo != "lontano", "scontorno": metodo,
+                             **({"controllo_cielo": info_cielo} if info_cielo else {})})
         vista = componi_parallasse(livelli, fattori, 0, livelli[0].width)
         ant = vista.copy(); ant.thumbnail((1024, 1024))
         files["anteprima"] = _salva(ant, out / "anteprima.png")
