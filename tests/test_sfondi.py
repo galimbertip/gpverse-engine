@@ -233,21 +233,38 @@ def test_animazione_cielo_sfumato():
     assert len(g) == 4 and np.abs(r - a[:200].mean(1)).max() < 12
 
 
-def test_tribuna_con_lati_inclinati_senza_incavo():
-    """Come nella prova V.0.5.3: lati obliqui che, affiancati, lasciavano una V di cielo."""
-    from service.imaging import rendi_ripetibile, togli_margini
+@pytest.mark.parametrize("lato", [30, 95, 130])
+def test_tribuna_con_lati_inclinati_senza_incavo(lato):
+    """Come nelle prove V.0.5.3 e V.0.5.4: lati obliqui che lasciavano una V di cielo, con i riflettori proprio lì."""
+    from service.imaging import altezza_corpo, sovrapponi_lati
     img = Image.new("RGBA", (900, 480)); d = ImageDraw.Draw(img)
-    d.polygon([(0, 480), (0, 330), (50, 180), (850, 180), (899, 330), (899, 480)], fill=(60, 90, 150, 255))
+    for x in (lato // 2, 899 - lato // 2 - 8):
+        d.rectangle((x, 20, x + 8, 400), fill=(200, 210, 250, 255))
+    d.polygon([(0, 480), (0, 330), (lato, 180), (899 - lato, 180), (899, 330), (899, 480)], fill=(60, 90, 150, 255))
     d.rectangle((0, 0, 1, 480), fill=(60, 90, 150, 255))       # due colonne sporche sull'orlo non devono ingannare la misura
-    t, tolti = togli_margini(img)
-    assert 40 < tolti < 100
-    r, _ = rendi_ripetibile(t, 200)
-    alt = (np.array(r)[..., 3] > 40).sum(0)
-    assert alt.min() > 0.85 * alt.max()
-    # palazzi di altezze molto diverse: non si butta via più di un quinto per pareggiare i lati
+    r, px = sovrapponi_lati(img)
+    assert lato * 0.8 < px < lato * 2.2
+    alt = altezza_corpo(r)
+    assert alt.min() > 0.85 * np.median(alt)
+    due = np.concatenate([np.array(r)] * 2, axis=1)[..., 3] > 40
+    assert due[180 + 30:].all(), "al massimo una tacca in cima (un decimo dell'altezza), nessun vuoto sotto"
+    fari = (np.array(r)[60, :, 3] > 200).sum()
+    assert fari == 18 if lato > 30 else 9 < fari <= 18, "i riflettori restano (con lati stretti possono coprirsi in parte)"
+
+
+def test_lati_troppo_diversi_o_gia_pieni_non_si_sovrappongono():
+    from service.imaging import sovrapponi_lati
     img = Image.new("RGBA", (900, 480)); d = ImageDraw.Draw(img)
-    d.rectangle((0, 380, 300, 480), fill=(80, 80, 80, 255)); d.rectangle((301, 100, 899, 480), fill=(80, 80, 80, 255))
-    assert togli_margini(img)[1] == 0
+    d.rectangle((0, 380, 400, 480), fill=(80, 80, 80, 255)); d.rectangle((401, 100, 899, 480), fill=(80, 80, 80, 255))
+    assert sovrapponi_lati(img)[1] == 0
+    assert sovrapponi_lati(Image.new("RGBA", (900, 480), (80, 80, 80, 255)))[1] == 0
+
+
+def test_calcio_non_diventa_football_americano():
+    from service.prompts import calcio_non_americano as c
+    assert c("stadio di calcio", "A dimly lit football stadium") == "A dimly lit soccer stadium"
+    assert c("un calciatore", "a tall footballer") == "a tall soccer player"
+    assert c("stadio di football americano", "an American football stadium") == "an American football stadium"
 
 
 @pytest.mark.parametrize("x", [6, 30, 90])

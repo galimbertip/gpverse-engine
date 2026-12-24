@@ -27,7 +27,7 @@ from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -105,6 +105,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         descr_en = descr_en.splitlines()[0].strip().strip('"') if descr_en else ""
         if len(descr_en) < 8:
             raise ValueError("traduzione vuota")
+        descr_en = calcio_non_americano(req.descrizione, descr_en)
         log.append("descrizione tradotta dal modello di testo")
     except QuotaEsaurita:
         raise

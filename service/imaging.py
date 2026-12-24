@@ -548,26 +548,56 @@ def alza(liv: Image.Image, dy: int) -> tuple[Image.Image, int]:
     return Image.fromarray(np.concatenate([corpo, np.repeat(corpo[-1:], manca, axis=0)]), "RGBA"), su
 
 
-def togli_margini(liv: Image.Image, quota: float = 0.25, quota_piena: float = 0.88) -> tuple[Image.Image, int]:
+def _mediana_mobile(v: np.ndarray, r: int) -> np.ndarray:
+    return np.median(np.lib.stride_tricks.sliding_window_view(np.pad(v, r, mode="reflect"), 2 * r + 1), axis=1)
+
+
+def togli_margini(liv: Image.Image, quota: float = 0.25) -> tuple[Image.Image, int]:
     """Se la figura è isolata al centro, toglie ai lati le colonne vuote o quasi (più basse di `quota` × la mediana), così le copie
-    affiancate si toccano. Se bastano pochi pixel (al massimo un quinto della larghezza) taglia anche i lati inclinati, fino a
-    `quota_piena`: altrimenti tra due tribune resta un incavo a V. Restituisce anche i pixel tolti; non scende sotto metà larghezza."""
-    alt = (np.asarray(liv.convert("RGBA"))[..., 3] > 40).sum(0)
-    if not alt.any():
-        return liv, 0
+    affiancate si toccano. Restituisce anche i pixel tolti; non scende sotto metà larghezza."""
     # mediana mobile: una colonna sporca isolata sull'orlo non deve contare come figura
-    alt = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(alt, 5, mode="reflect"), 11), axis=1)
+    alt = _mediana_mobile((np.asarray(liv.convert("RGBA"))[..., 3] > 40).sum(0), 5)
     if not alt.any():
         return liv, 0
-    mediana = np.median(alt[alt > 0])
-    alte = np.flatnonzero(alt >= quota_piena * mediana)
-    if alte[-1] + 1 - alte[0] < liv.width * 0.8:
-        alte = np.flatnonzero(alt >= quota * mediana)
+    alte = np.flatnonzero(alt >= quota * np.median(alt[alt > 0]))
     x0, x1 = int(alte[0]), int(alte[-1]) + 1
     tolti = liv.width - (x1 - x0)
     if tolti < liv.width * 0.02 or x1 - x0 < liv.width * 0.5:
         return liv, 0
     return liv.crop((x0, 0, x1, liv.height)), tolti
+
+
+def altezza_corpo(liv: Image.Image, vuoto: int = 6) -> np.ndarray:
+    """Per ogni colonna l'altezza della figura salendo dalla base fino al primo vuoto; pali e torri sottili non contano."""
+    pieno = np.asarray(liv.convert("RGBA"))[::-1, :, 3] > 40
+    righe = np.flatnonzero(pieno.sum(1) >= 0.3 * max(1, pieno.any(0).sum()))
+    if not len(righe):
+        return np.zeros(liv.width)
+    pieno = np.pad(pieno[righe[0]:], ((0, vuoto), (0, 0)))
+    c = np.cumsum(np.pad(pieno, ((1, 0), (0, 0))), axis=0)
+    buco = (c[vuoto:] - c[:-vuoto]) == 0                # `vuoto` pixel trasparenti di fila
+    return _mediana_mobile(buco.argmax(0), max(5, liv.width // 60))
+
+
+def sovrapponi_lati(liv: Image.Image, quota: float = 0.93, massimo: float = 0.34) -> tuple[Image.Image, int]:
+    """Lati inclinati (tribune, colline): ogni copia comincia sopra la fine della precedente, così una riempie l'incavo a V dell'altra
+    e non si perde niente, nemmeno i riflettori sui lati. Il risultato si ripete da solo. Restituisce anche i pixel sovrapposti
+    (0 = non serviva, o i lati bassi sono più di `massimo` della larghezza)."""
+    a = np.asarray(liv.convert("RGBA"))[:, 3:-3]        # via gli orli estremi, dove il modello sbava
+    base = Image.fromarray(a, "RGBA")
+    alt = altezza_corpo(base)
+    if not alt.any():
+        return liv, 0
+    alte = np.flatnonzero(alt >= quota * np.median(alt[alt > 0]))
+    W = a.shape[1]
+    d = int(alte[0]) + W - 1 - int(alte[-1])
+    if d < W * 0.02 or d > W * massimo:
+        return liv, 0
+    testa = base.crop((0, 0, d, liv.height))
+    testa.alpha_composite(base.crop((W - d, 0, W, liv.height)))
+    fuori = base.crop((0, 0, W - d, liv.height))
+    fuori.paste(testa, (0, 0))
+    return fuori, d
 
 
 def togli_cielo(liv: Image.Image, lontano: Image.Image, tolleranza: float = 34, stacco: int = 4) -> tuple[Image.Image, float]:

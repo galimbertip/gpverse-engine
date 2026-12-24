@@ -151,6 +151,13 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
 
 
 # ---- sfondi ---------------------------------------------------------------------------------
+def calcio_non_americano(testo_it: str, testo_en: str) -> str:
+    """Il modello traduce "calcio" con "football", e poi disegna un campo da football americano: diventa "soccer"."""
+    if "american" in testo_it.lower():
+        return testo_en
+    return re.sub(r"(?<!american )\bfootball(er)?\b", lambda m: "soccer player" if m.group(1) else "soccer", testo_en, flags=re.I)
+
+
 SISTEMA_TRADUZIONE_SCENA = (
     "You turn a description of a place, a game level background or a material written in Italian into a short English visual "
     "description for an image generator. Keep every concrete visual detail: place, time of day, weather, season, colors, materials, "
@@ -166,7 +173,7 @@ SISTEMA_PIANI = {
               "place recognizable, as a long continuous row seen from the front, in one short English phrase of at most 20 words. No sky, no mountains, no ground, no light beams, no people moving in the foreground. Answer with the phrase only."),
     "vicino": ("You plan the layers of a 2D game background. Given a place, name the ground surface that is found right there and one or two details that are part of the ground itself, painted on it or "
                "growing from it (such as painted lines, tufts of grass, small stones, fallen leaves in a forest), only if they truly belong there, in one short English phrase of at most 20 words, starting with 'a strip of'. No sky, no buildings, no shelters, no benches, no goals, no screens, "
-               "no people, no vehicles, no signs, no text, no loose or dropped items, no clothes, no shoes, no litter. Answer with the phrase only."),
+               "no poles, no posts, no people, no vehicles, no signs, no text, no loose or dropped items, no clothes, no shoes, no litter. Answer with the phrase only."),
 }
 
 
@@ -230,7 +237,7 @@ def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | N
             f"The whole upper three quarters are plain uniform {nome}, and the same {nome} is visible directly behind and between the objects, right down to the ground.",
             f"The ground and the objects belong to this place and have its lighting, but the place itself is not drawn: {scena_en}.",
             "In the art style of the last reference image." if con_stile_ref else "", stile_sfondo(stile) + ".", palette_testo(palette),
-            "Clean, well-kept ground: no litter, no shoes, no clothes, no bags, no dropped items, no vehicles, " + _NESSUNO + "."] if x)
+            "Evenly lit ground: no pools of light, no spotlights, no vignette. Clean, well-kept ground: no poles, no posts, no litter, no shoes, no clothes, no bags, no dropped items, no vehicles, " + _NESSUNO + "."] if x)
     base = f"{NOMI_LIVELLO_EN[ruolo]} layer of a 2D side-scrolling game level: {scena_en}."
     if ruolo == "lontano":
         corpo = [RUOLI_LIVELLO[ruolo] + ", wide panoramic view filling the whole image, flat even lighting, continues seamlessly to the left and to the right."]

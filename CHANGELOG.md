@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.5.5 — 2026-12-24
+- Livello medio: i lati inclinati non vengono più tagliati ma sovrapposti alla copia accanto (fino a un terzo della larghezza); il ciclo non viene specchiato
+- Traduzione: "football" diventa "soccer", salvo che la descrizione parli di football americano (sfondi e personaggi)
+- Livello vicino: luce uniforme sul terreno, niente pali
+
 ## V.0.5.4 — 2026-12-24
 - Livello vicino: chiesti solo il terreno e i dettagli che ne fanno parte (righe, ciuffi d'erba, sassi); esclusi oggetti lasciati a terra e rifiuti
 - Livello medio: vengono tagliati anche i lati inclinati, se basta togliere al massimo un quinto della larghezza; il punto di ripetizione non elimina riflettori e torri vicini ai bordi

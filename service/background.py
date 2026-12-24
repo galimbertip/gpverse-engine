@@ -20,10 +20,10 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, togli_cielo, togli_margini,
+from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, togli_cielo, togli_margini,
                       ridimensiona_ciclico, scontorna)
 from .models import FileAsset, RichiestaSfondo, RisultatoSfondo
-from .prompts import (CHIAVI, SISTEMA_PIANI, SISTEMA_TRADUZIONE_SCENA, chiave_sfondo, prompt_livello, prompt_scena, prompt_tile,
+from .prompts import (CHIAVI, SISTEMA_PIANI, SISTEMA_TRADUZIONE_SCENA, calcio_non_americano, chiave_sfondo, prompt_livello, prompt_scena, prompt_tile,
                       ripiego_traduzione, ruoli_per_livelli, stile_sfondo)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
@@ -63,7 +63,7 @@ def _traduci(fornitore, testo: str, log: list) -> str:
         if len(t) < 6:
             raise ValueError("traduzione vuota")
         log.append("descrizione tradotta dal modello di testo")
-        return t
+        return calcio_non_americano(testo, t)
     except QuotaEsaurita:
         raise
     except Exception as e:
@@ -201,11 +201,16 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
                 if quota > CIELO_MAX:
                     liv = pulito
                     info_cielo["cielo_tolto"] = True
-            margini = 0
+            margini = sovrapposti = 0
             if ruolo == "medio":
-                liv, margini = togli_margini(liv)
+                liv, sovrapposti = sovrapponi_lati(liv)
+                if not sovrapposti:
+                    liv, margini = togli_margini(liv)
             # punto di ripetizione scelto dove inizio e fine si somigliano: niente sovrapposizioni "fantasma"
-            liv, ripetizione = rendi_ripetibile(liv, o * 2, proteggi_alti=ruolo == "medio")
+            if sovrapposti:
+                ripetizione = f"lati sovrapposti di {sovrapposti} pixel"
+            else:
+                liv, ripetizione = rendi_ripetibile(liv, o * 2, proteggi_alti=ruolo == "medio")
             if pixel:
                 liv = pixel_art(liv, max(64, h // 4), req.palette)
             livelli.append(liv)
