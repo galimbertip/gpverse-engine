@@ -26,7 +26,7 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
-from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini
+from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini, stessa_misura
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
@@ -227,6 +227,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 j = (i + len(frames) // 2) % len(frames)
                 j = j if j in buoni else buoni[0]
                 frames[i] = frames[j].copy(); info_rif[str(i)] = f"copiato dal fotogramma {j}"
+        if guidata:
+            frames = stessa_misura([ritaglia(f) for f in frames], req.animazione, nome)
         info_dir = {"fotogrammi_corretti": info_rif}
         if nome in GUARDA_A_SINISTRA:
             frames, d = orienta_profilo(frames)

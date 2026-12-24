@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.4 — 2026-12-24
+Difetti trovati nel confronto vero tra V.0.6.2 e V.0.6.3.
+- il controllo delle pose guarda i piedi a terra: un piede sollevato all'indietro non fa più scartare un fotogramma giusto
+- corsa e camminata: tutte le righe e tutti i fotogrammi, anche quelli rifatti, hanno la stessa grandezza del corpo
+- sagome di fronte e di spalle con un piede ben sollevato in ogni posa; numero di maglia mai sui pantaloncini
+- `generate_background`: riflettori chiesti completi di lampade; tolti i resti minuscoli sospesi nel cielo
+
 ## V.0.6.3 — 2026-12-24
 Difetti trovati nella prima prova d'insieme (scena di calcio creata da Claude via MCP).
 - `generate_character`, corsa e camminata: il modello riceve una sagoma guida nella posa giusta per ogni fotogramma e ogni vista (`service/pose.py`); la vista di spalle non copia più gli errori di quella frontale

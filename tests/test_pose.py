@@ -117,3 +117,32 @@ def test_usura_e_numero():
 def test_ora_italiana(tmp_path, monkeypatch):
     monkeypatch.setattr(Registro, "prossimo_azzeramento", staticmethod(lambda: datetime(2026, 12, 25, tzinfo=timezone.utc)))
     assert Registro(tmp_path / "q.json", tetto=10).stato()["azzeramento_ora_italiana"] == "25/12 01:00"
+
+
+def test_stessa_misura():
+    from service.pose import stessa_misura
+    m = [manichino("corsa", "sinistra", i, 4, 400) for i in range(4)]
+    storti = [f.resize((round(f.width * k), round(f.height * k))) for f, k in zip(m, (0.7, 1, 0.8, 1.4))]
+    a, b = stessa_misura(m, "corsa", "sinistra"), stessa_misura(storti, "corsa", "sinistra")
+    assert all(abs(x.width - y.width) <= 3 and x.height == y.height for x, y in zip(a, b))
+    assert len({f.height for f in stessa_misura(storti, "corsa", "retro")}) == 1
+
+
+def test_piede_sollevato_non_conta_come_falcata():
+    m = [manichino("corsa", "sinistra", i, 4, 300) for i in range(4)]
+    assert m[1].width > 0.3 * m[1].height and larghezza_passo(m[1]) < 0.25
+    for v in ("fronte", "retro"):            # un piede sempre più in alto dell'altro
+        for i in range(4):
+            a = np.array(manichino("corsa", v, i, 4, 300).getchannel("A")) > 100
+            meta = a.shape[1] // 2
+            fondo = [np.nonzero(p.any(1))[0].max() for p in (a[:, :meta], a[:, meta:])]
+            assert abs(fondo[0] - fondo[1]) > 10, (v, i, fondo)
+
+
+def test_puntini_nel_cielo():
+    from service.imaging import togli_puntini
+    a = np.zeros((512, 1024, 4), np.uint8); a[300:] = 255; a[120:300, 40:46] = 255
+    b = a.copy(); b[20:24, 40:45] = 255
+    assert (np.array(togli_puntini(Image.fromarray(b))) == a).all(), "via il puntino, il palo resta"
+    c = a.copy(); c[20:80, 400:500] = 255
+    assert (np.array(togli_puntini(Image.fromarray(c))) == c).all(), "un oggetto vero sospeso resta"

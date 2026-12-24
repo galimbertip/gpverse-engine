@@ -20,10 +20,10 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, togli_cielo, togli_margini,
+from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, togli_cielo, togli_margini, togli_puntini,
                       ridimensiona_ciclico, scontorna)
 from .models import FileAsset, RichiestaSfondo, RisultatoSfondo
-from .prompts import (CHIAVI, FOLLA, SISTEMA_PIANI, SISTEMA_TRADUZIONE_SCENA, calcio_non_americano, chiave_sfondo, prompt_livello, prompt_scena, pubblico_richiesto, prompt_tile,
+from .prompts import (CHIAVI, FOLLA, RIFLETTORI_INTERI, SISTEMA_PIANI, _RIFLETTORI, SISTEMA_TRADUZIONE_SCENA, calcio_non_americano, chiave_sfondo, prompt_livello, prompt_scena, pubblico_richiesto, prompt_tile,
                       ripiego_traduzione, ruoli_per_livelli, stile_sfondo)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
@@ -153,6 +153,8 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
             cosa = _piano(fornitore, ruolo, scena_en, log)
             if ruolo == "medio" and pubblico_richiesto(req.descrizione):
                 cosa = f"{cosa or 'tiered stands'}, {FOLLA}"      # i piani li decide il modello di testo, che perdeva il pubblico
+            if ruolo == "medio" and _RIFLETTORI.search(req.descrizione):
+                cosa = f"{cosa or 'tiered stands'}{RIFLETTORI_INTERI}"
             p = prompt_livello(scena_en, ruolo, req.stile, req.palette, chiave, stile_ref is not None, cosa)
             # i livelli da ritagliare non ricevono il lontano come riferimento: il modello ne ricopia cielo e colline
             refs = refs_stile
@@ -206,6 +208,7 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
                     info_cielo["cielo_tolto"] = True
             margini = sovrapposti = 0
             if ruolo == "medio":
+                liv = togli_puntini(liv)
                 liv, sovrapposti = sovrapponi_lati(liv)
                 if not sovrapposti:
                     liv, margini = togli_margini(liv)

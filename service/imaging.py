@@ -567,6 +567,19 @@ def togli_margini(liv: Image.Image, quota: float = 0.25) -> tuple[Image.Image, i
     return liv.crop((x0, 0, x1, liv.height)), tolti
 
 
+def togli_puntini(liv: Image.Image, stacco: int = 16, massimo: float = 0.0008) -> Image.Image:
+    """Toglie i resti minuscoli sospesi nel cielo, staccati da tutto (le punte di pali che il modello ha interrotto)."""
+    a = np.array(liv.convert("RGBA"))
+    righe = (a[..., 3] > 40).sum(1)
+    vuote = 0
+    for y in range(len(righe) - 1, -1, -1):
+        vuote = 0 if righe[y] else vuote + 1
+        if vuote >= stacco and righe[y + stacco:].any() and 0 < righe[:y].sum() <= massimo * a[..., 3].size:
+            a[:y] = 0
+            break
+    return Image.fromarray(a, "RGBA")
+
+
 def altezza_corpo(liv: Image.Image, vuoto: int = 6) -> np.ndarray:
     """Per ogni colonna l'altezza della figura salendo dalla base fino al primo vuoto; pali e torri sottili non contano."""
     pieno = np.asarray(liv.convert("RGBA"))[::-1, :, 3] > 40

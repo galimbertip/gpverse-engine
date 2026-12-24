@@ -29,6 +29,10 @@ def _gamba(animazione: str, fase: float) -> tuple[float, float]:
     return float(np.interp(fase % 1, f, c)), float(np.interp(fase % 1, f, g))
 
 
+# di fronte e di spalle la falcata non si vede: si parte un po' più avanti nel passo, dove un piede è sempre ben sollevato
+_ANTICIPO_FRONTALE = 0.12
+
+
 def _scheletro(animazione: str, fase: float) -> list[tuple[str, np.ndarray, np.ndarray, float, int]]:
     """Segmenti (parte, inizio, fine, spessore, grigio); coordinate: avanti, sinistra del personaggio, alto."""
     inizio, busto, ampiezza, gomito = _MODI[animazione]
@@ -64,9 +68,10 @@ def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: in
 
     def schermo(p):
         x, vicino = -p[0] * math.sin(a) + p[1] * math.cos(a), p[0] * math.cos(a) + p[1] * math.sin(a)
-        # camera appena sollevata: ciò che è più vicino sta un po' più in basso
-        return (lato / 2 + x * altezza) * k, (lato / 2 - (p[2] - vicino * 0.12) * altezza) * k, vicino
-    seg = [(schermo(p), schermo(q), s, g) for _, p, q, s, g in _scheletro(animazione, indice / totale)]
+        # camera appena sollevata: ciò che è più vicino sta un po' più in basso (non di fronte: nasconderebbe il piede sollevato)
+        return (lato / 2 + x * altezza) * k, (lato / 2 - (p[2] - vicino * (0 if vista == "fronte" else 0.12)) * altezza) * k, vicino
+    fase = indice / totale + (_ANTICIPO_FRONTALE if vista in ("fronte", "retro") else 0)
+    seg = [(schermo(p), schermo(q), s, g) for _, p, q, s, g in _scheletro(animazione, fase)]
     for (x0, y0, _), (x1, y1, _), s, g in sorted(seg, key=lambda t: t[0][2] + t[1][2]):
         for bordo, col in ((5 * k, (30, 30, 30, 255)), (0, (g, g, g, 255))):
             r = s * altezza * k / 2 + bordo
@@ -91,13 +96,26 @@ def riga_manichini(animazione: str, vista: str, indici: list[int], totale: int, 
 
 # ---- controlli ------------------------------------------------------------------------------
 def larghezza_passo(f: Image.Image) -> float:
-    """Quanto sono aperte le gambe, rispetto all'altezza della figura."""
+    """Quanto sono lontani i piedi A TERRA, rispetto all'altezza della figura (un piede sollevato all'indietro non conta)."""
     a = np.array(f.getchannel("A")) > 100
     a = a[a.any(1)]
     if not len(a):
         return 0.0
-    xs = np.flatnonzero(a[int(len(a) * 0.6):].any(0))
+    xs = np.flatnonzero(a[int(len(a) * 0.87):].any(0))
     return float((xs.max() - xs.min()) / len(a)) if len(xs) else 0.0
+
+
+def stessa_misura(frames: list[Image.Image], animazione: str, vista: str) -> list[Image.Image]:
+    """Porta tutti i fotogrammi alla stessa grandezza del corpo: ogni figura diventa alta quanto prevede la sua posa (in falcata si è
+    un po' più bassi che in passaggio). Il modello disegna alcune righe, e i fotogrammi rifatti, più grandi o più piccoli."""
+    n = len(frames)
+    altezze = [manichino(animazione, vista, i, n, 480).height for i in range(n)]
+    if vista in ("fronte", "retro"):         # qui il corpo resta dritto: altezza unica
+        altezze = [max(altezze)] * n
+    out = []
+    for f, h in zip(frames, altezze):
+        out.append(f.resize((max(1, round(f.width * h / f.height)), h), Image.LANCZOS) if f.height != h else f)
+    return out
 
 
 def fotogrammi_uguali(frames: list[Image.Image], animazione: str, vista: str) -> list[int]:

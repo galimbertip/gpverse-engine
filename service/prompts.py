@@ -69,7 +69,7 @@ SFONDO = sfondo("verde")  # compatibilità
 
 
 COLORI_COME_RIF = ("Clothing colors exactly as in image 0 in every frame: the same color of shirt, shorts, socks and shoes, never swapped, "
-                   "never darker or lighter; the shirt number appears on the front and on the back like in image 0.")
+                   "never darker or lighter; the shirt number appears only on the front and on the back of the shirt like in image 0, never on the shorts.")
 PASSO_VISIBILE = ("In every single frame one foot is clearly lifted off the ground with the heel up and the knee bent while the other leg carries the weight; "
                   "the legs are never side by side and never in the same position in two frames, also in the front and back views.")
 
@@ -242,6 +242,10 @@ def pubblico_richiesto(descr_it: str) -> bool:
 
 FOLLA = ("with every seat taken by a dense cheering crowd: row upon row of many tiny simplified spectators sitting side by side, small round heads and bright shirts of many colors, "
          "no empty seats, no bare rows")
+
+
+_RIFLETTORI = re.compile(r"\b(riflettor[ei]|floodlights?|stadium lights)\b", re.I)
+RIFLETTORI_INTERI = "; every floodlight is complete, a tall pole topped by a large rectangular panel of round lamps, never a bare pole"
 
 
 def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, oggetti: str = "") -> str:
