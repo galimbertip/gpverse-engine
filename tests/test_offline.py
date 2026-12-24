@@ -42,9 +42,10 @@ class FornitoreFinto:
             cx = int((i + 0.5) * w / n)
             d.ellipse((cx - 18, 40, cx + 18, 80), fill=(192, 138, 98))
             d.rectangle((cx - 30, 85, cx + 30, 250), fill=(20, 20, 20))
-            d.rectangle((cx - 25 + (i * 6) % 20, 250, cx - 5, h - 40), fill=(192, 138, 98))
-            d.rectangle((cx + 5, 250, cx + 25 - (i * 6) % 20, h - 40), fill=(192, 138, 98))
-            d.rectangle((cx - 28, h - 46, cx + 28, h - 36), fill=(250, 250, 250))  # "pallone" bianco: chiude il fondo tra le gambe
+            a = 22 if i % 2 == 0 and n > 1 else 0      # gambe aperte e raccolte, come in un passo vero
+            d.polygon((cx - 25, 250, cx - 5, 250, cx - 5 - a, h - 40, cx - 25 - a, h - 40), fill=(192, 138, 98))
+            d.polygon((cx + 5, 250, cx + 25, 250, cx + 25 + a, h - 40, cx + 5 + a, h - 40), fill=(192, 138, 98))
+            d.rectangle((cx - 28 - a, h - 46, cx + 28 + a, h - 36), fill=(250, 250, 250))  # "pallone" bianco: chiude il fondo tra le gambe
         return ImmagineGenerata(img, "finto", seed, prompt, w, h, costo_klein4b(w, h, [(375, 500)] * len(riferimenti or [])))
 
 
@@ -278,7 +279,7 @@ def test_ombra_verde_tolta_e_bianco_con_riflesso_resta_bianco():
 
 def test_riga_di_spalle_usa_la_riga_frontale_come_guida(tmp_path, reg):
     f = FornitoreFinto()
-    generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=5, cella=64), fornitore=f, cartella=tmp_path)
+    generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, animazione="esultanza", seed=5, cella=64), fornitore=f, cartella=tmp_path)
     retro = [c for c in f.chiamate if "seen from behind" in c[0] and "Image 1 shows" in c[0]]
     assert len(retro) == 1 and retro[0][3] == 2, "riga di spalle: riferimento + riga frontale"
 

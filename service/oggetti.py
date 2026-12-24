@@ -18,7 +18,7 @@ from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
 from .imaging import (anteprima_oggetti, difetti_oggetto, gif_oggetto, palette, pixel_art, pulisci_orli, rifinisci_oggetto, ritaglia, ruota_oggetto, scala_a, scontorna)
 from .models import FileAsset, RichiestaOggetto, RisultatoOggetto
-from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_OGGETTO, calcio_non_americano, chiave_oggetto, dettagli_oggetto, formato_oggetto, prompt_oggetto, ripiego_traduzione_oggetto,
+from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_OGGETTO, calcio_non_americano, chiave_oggetto, dettagli_oggetto, formato_oggetto, prompt_oggetto, ripiego_traduzione_oggetto, togli_usura,
                       stile_oggetto)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
@@ -40,7 +40,7 @@ def _traduci(fornitore, testo: str, log: list) -> str:
         if len(t) < 4:
             raise ValueError("traduzione vuota")
         log.append("descrizione tradotta dal modello di testo")
-        return calcio_non_americano(testo, t)
+        return togli_usura(testo, calcio_non_americano(testo, t))
     except QuotaEsaurita:
         raise
     except Exception as e:

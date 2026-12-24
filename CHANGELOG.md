@@ -2,6 +2,16 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.3 — 2026-12-24
+Difetti trovati nella prima prova d'insieme (scena di calcio creata da Claude via MCP).
+- `generate_character`, corsa e camminata: il modello riceve una sagoma guida nella posa giusta per ogni fotogramma e ogni vista (`service/pose.py`); la vista di spalle non copia più gli errori di quella frontale
+- controllo automatico: rifà i fotogrammi di profilo con le gambe nella stessa posa e quelli con tre gambe
+- il numero di maglia è chiesto in modo esplicito nella vista di spalle
+- `generate_background`: se la descrizione chiede il pubblico, gli spalti lo hanno
+- `generate_object`: niente "leggermente usurato" se non è richiesto
+- l'ora di azzeramento della quota è quella italiana anche sul server
+- `client/`: comandi per collegare un progetto al servizio (chiave in un file personale, scarico dei file)
+
 ## V.0.6.2 — 2026-12-24
 - `generate_object`: dove il fondo si rifletteva su superfici bianche, grigie o nere il colore torna neutro (restava una sfumatura oliva)
 

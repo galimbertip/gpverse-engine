@@ -26,6 +26,7 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
+from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
@@ -67,11 +68,14 @@ def stima_neuroni(r: RichiestaPersonaggio) -> float:
     tot = costo_testo(len(SISTEMA_TRADUZIONE) + len(r.descrizione), 200)
     tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
     tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
-    if any(v[0] == "retro" for v in uniche) and r.fotogrammi > 1:
+    guidate = sum(ha_guida(r.animazione, v[0], r.fotogrammi) for v in uniche)
+    if guidate:
+        tot += guidate * chiamate_riga * FATTORE_KLEIN * 5.37  # le sagome guida come immagine in più
+    elif any(v[0] == "retro" for v in uniche) and r.fotogrammi > 1:
         tot += chiamate_riga * FATTORE_KLEIN * 5.37  # la riga frontale come guida delle pose
     # margine: un fotogramma rifatto (se il modello ne gira uno dalla parte sbagliata)
     if r.fotogrammi >= 3:
-        tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)])  # margine per un fotogramma rifatto
+        tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)]) * (2 if guidate else 1)  # margine per i fotogrammi rifatti
     return round(tot, 1)
 
 
@@ -142,13 +146,18 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             if req.fotogrammi == 1:
                 n = 1
             refs_riga = list(refs_modello)
-            guida_idx = None
-            if nome == "retro" and "fronte" in righe_per_vista and n > 1:
-                base = sum(math.ceil(req.fotogrammi / chiamate) for _ in range(c))
+            guida_idx = manichini_idx = None
+            guidata = ha_guida(req.animazione, nome, req.fotogrammi)
+            base = len(frames)
+            if guidata:
+                m = riga_manichini(req.animazione, nome, list(range(base, base + n)), req.fotogrammi, colore_chiave, _riga_w(n), RIGA_H)
+                m.save(grezzi / f"guida_{nome}_{c}.png")
+                refs_riga.append(m); manichini_idx = len(refs_riga) - 1
+            elif nome == "retro" and "fronte" in righe_per_vista and n > 1:
                 guida = righe_per_vista["fronte"][base:base + n]
                 if len(guida) == n:
                     refs_riga.append(riga_guida(guida, colore_chiave)); guida_idx = len(refs_riga) - 1
-            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave, guida_idx)
+            p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave, guida_idx, manichini_idx, nome.startswith("retro"))
             if n == 1:
                 p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
             gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_riga)
@@ -170,7 +179,10 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 return sorted(set(fotogrammi_girati(fr)) | set(fotogrammi_di_profilo(fr, rif_rgba)))
 
         def anomali(fr):
-            return sorted(set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba)))
+            strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba))
+            if guidata:
+                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f)} | set(fotogrammi_uguali(fr, req.animazione, nome))
+            return sorted(strani)
 
         def rifai(prompt, w, s, refs, nome_file):
             nonlocal neuroni
@@ -198,16 +210,19 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 sbagliati = anomali(frames)
         buoni = [i for i in range(len(frames)) if i not in sbagliati]
         for i in sbagliati:
-            if not buoni:
+            if not buoni and not guidata:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono come esempio)"; continue
-            esempio = _su_fondo(frames[buoni[0]], colore_chiave)
-            pf = prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave)
+            esempio = (riga_manichini(req.animazione, nome, [i], len(frames), colore_chiave, 256, 512) if guidata
+                       else _su_fondo(frames[buoni[0]], colore_chiave))
+            pf = prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave, guidata, nome.startswith("retro"))
             r1 = rifai(pf, 512, seed + 100 + i, [refs_modello[0], esempio], f"rifatto_{nome}_{i}.jpg")
             if r1 is None:
                 info_rif[str(i)] = "lasciato (limite di rifacimenti o quota)"; continue
             nuovo = ritaglia(r1)
             if i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
+            elif not buoni:
+                info_rif[str(i)] = "lasciato (nessun fotogramma buono da copiare)"
             else:  # ancora sbagliato: copio la stessa fase del passo con l'altra gamba (a metà ciclo)
                 j = (i + len(frames) // 2) % len(frames)
                 j = j if j in buoni else buoni[0]

@@ -8,4 +8,5 @@ pillow>=10.3
 resvg-py>=0.3,<1
 numpy>=1.26
 python-multipart>=0.0.9
+tzdata>=2024.1
 # facoltativo: scontorno con modello AI (più preciso, +170 MB): pip install "rembg[cpu]"

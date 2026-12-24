@@ -1,0 +1,135 @@
+"""Sagome guida: un manichino grigio nella posa giusta per ogni fotogramma di camminata e corsa.
+
+Servono SOLO come esempio di posa per il modello di immagini (come il manichino di legno di chi disegna):
+non compaiono mai nel risultato. Lo scheletro è a tre dimensioni, quindi la stessa posa vale per ogni vista.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+# (fase del passo, angolo della coscia in avanti, piega del ginocchio) per UNA gamba; l'altra è mezzo ciclo più avanti
+_PASSI = {
+    "corsa": [(0.0, 34, 18), (0.12, 8, 30), (0.35, -30, 12), (0.48, -18, 75), (0.62, 14, 112), (0.78, 52, 92), (0.88, 54, 62), (1.0, 34, 18)],
+    "camminata": [(0.0, 26, 4), (0.12, 14, 14), (0.30, -4, 6), (0.50, -26, 14), (0.62, -14, 52), (0.76, 14, 62), (0.90, 28, 24), (1.0, 26, 4)],
+}
+# fase del primo fotogramma, busto in avanti, ampiezza delle braccia, piega del gomito
+_MODI = {"corsa": (0.35, 10, 48, 95), "camminata": (0.0, 2, 26, 18)}
+ANGOLO_VISTA = {"fronte": 0, "fronte_sinistra": 45, "sinistra": 90, "retro_sinistra": 135, "retro": 180}
+
+
+def ha_guida(animazione: str, vista: str, fotogrammi: int) -> bool:
+    return animazione in _PASSI and vista in ANGOLO_VISTA and fotogrammi >= 2
+
+
+def _gamba(animazione: str, fase: float) -> tuple[float, float]:
+    f, c, g = zip(*_PASSI[animazione])
+    return float(np.interp(fase % 1, f, c)), float(np.interp(fase % 1, f, g))
+
+
+def _scheletro(animazione: str, fase: float) -> list[tuple[str, np.ndarray, np.ndarray, float, int]]:
+    """Segmenti (parte, inizio, fine, spessore, grigio); coordinate: avanti, sinistra del personaggio, alto."""
+    inizio, busto, ampiezza, gomito = _MODI[animazione]
+    fase += inizio
+
+    def lungo(p, gradi, lunghezza):          # 0 = verso il basso, positivo = in avanti
+        a = math.radians(gradi)
+        return p + np.array([math.sin(a), 0, -math.cos(a)]) * lunghezza
+    bacino = np.array([0.0, 0, 0])
+    collo = lungo(bacino, 180 - busto, 0.30)
+    testa = lungo(collo, 180 - busto * 0.5, 0.11)
+    seg = [("busto", bacino + [0, 0, 0.02], collo - [0, 0, 0.05], 0.15, 170), ("testa", testa, testa, 0.135, 205)]
+    for lato, sfasa, grigio in ((1, 0.0, 215), (-1, 0.5, 120)):
+        coscia, ginocchio = _gamba(animazione, fase + sfasa)
+        anca = bacino + [0, 0.055 * lato, 0]
+        gin = lungo(anca, coscia, 0.24)
+        cav = lungo(gin, coscia - ginocchio, 0.23)
+        seg += [("coscia", anca, gin, 0.085, grigio), ("stinco", gin, cav, 0.06, grigio),
+                ("piede", cav, lungo(cav, coscia - ginocchio + 90, 0.085), 0.05, grigio)]
+        # il braccio va all'opposto della gamba dello stesso lato
+        b = -ampiezza * math.cos(2 * math.pi * (fase + sfasa - (0.88 if animazione == "corsa" else 0.0)))
+        spalla = collo + [0, 0.105 * lato, -0.045]
+        go = lungo(spalla, b, 0.155)
+        seg += [("braccio", spalla, go, 0.055, grigio), ("avambraccio", go, lungo(go, b + gomito, 0.15), 0.045, grigio)]
+    return seg
+
+
+def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: int = 460) -> Image.Image:
+    """Un manichino RGBA ritagliato sulla figura, posa `indice` di `totale`."""
+    a = math.radians(ANGOLO_VISTA[vista])
+    k, lato = 2, altezza * 2
+    im = Image.new("RGBA", (lato * k, lato * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+
+    def schermo(p):
+        x, vicino = -p[0] * math.sin(a) + p[1] * math.cos(a), p[0] * math.cos(a) + p[1] * math.sin(a)
+        # camera appena sollevata: ciò che è più vicino sta un po' più in basso
+        return (lato / 2 + x * altezza) * k, (lato / 2 - (p[2] - vicino * 0.12) * altezza) * k, vicino
+    seg = [(schermo(p), schermo(q), s, g) for _, p, q, s, g in _scheletro(animazione, indice / totale)]
+    for (x0, y0, _), (x1, y1, _), s, g in sorted(seg, key=lambda t: t[0][2] + t[1][2]):
+        for bordo, col in ((5 * k, (30, 30, 30, 255)), (0, (g, g, g, 255))):
+            r = s * altezza * k / 2 + bordo
+            d.line((x0, y0, x1, y1), fill=col, width=round(2 * r))
+            for x, y in ((x0, y0), (x1, y1)):
+                d.ellipse((x - r, y - r, x + r, y + r), fill=col)
+    im = im.resize((lato, lato), Image.LANCZOS)
+    return im.crop(im.getbbox())
+
+
+def riga_manichini(animazione: str, vista: str, indici: list[int], totale: int, colore: tuple[int, int, int], w: int, h: int = 512) -> Image.Image:
+    """Le pose richieste in fila, una per spazio uguale, sul fondo da togliere e con i piedi sulla stessa linea."""
+    figure = [manichino(animazione, vista, i, totale, altezza=round(h * 0.86)) for i in indici]
+    spazio = w / len(figure)
+    scala = min(1.0, h * 0.86 / max(f.height for f in figure), spazio * 0.82 / max(f.width for f in figure))
+    riga = Image.new("RGB", (w, h), colore)
+    for i, f in enumerate(figure):
+        f = f.resize((max(1, round(f.width * scala)), max(1, round(f.height * scala))), Image.LANCZOS)
+        riga.paste(f, (round((i + 0.5) * spazio - f.width / 2), round(h * 0.94) - f.height), f)
+    return riga
+
+
+# ---- controlli ------------------------------------------------------------------------------
+def larghezza_passo(f: Image.Image) -> float:
+    """Quanto sono aperte le gambe, rispetto all'altezza della figura."""
+    a = np.array(f.getchannel("A")) > 100
+    a = a[a.any(1)]
+    if not len(a):
+        return 0.0
+    xs = np.flatnonzero(a[int(len(a) * 0.6):].any(0))
+    return float((xs.max() - xs.min()) / len(a)) if len(xs) else 0.0
+
+
+def fotogrammi_uguali(frames: list[Image.Image], animazione: str, vista: str) -> list[int]:
+    """Di profilo la falcata (gambe aperte) si alterna al passaggio (gambe raccolte), a un quarto di ciclo di distanza.
+    Se due fotogrammi così hanno le gambe aperte uguali il personaggio scivola invece di correre: segnala quello più lontano dalla sua posa."""
+    n = len(frames)
+    if n < 4 or vista != "sinistra" or not ha_guida(animazione, vista, n):
+        return []
+    q = round(n / 4)
+    vere = [larghezza_passo(f) for f in frames]
+    attese = [larghezza_passo(manichino(animazione, vista, i, n, 240)) for i in range(n)]
+    out: set[int] = set()
+    for i in range(n):
+        j = (i + q) % n
+        largo, stretto = (i, j) if attese[i] > attese[j] else (j, i)
+        if i in out or j in out or attese[largo] - attese[stretto] < 0.18:
+            continue
+        if vere[largo] - vere[stretto] < 0.06:
+            out.add(max((i, j), key=lambda k: abs(vere[k] - attese[k])))
+    return sorted(out)
+
+
+def gambe_in_piu(f: Image.Image) -> bool:
+    """Tre o più gambe: all'altezza degli stinchi la sagoma si divide in almeno tre pezzi, per un buon tratto."""
+    a = np.array(f.getchannel("A")) > 100
+    ys = np.nonzero(a.any(1))[0]
+    if not len(ys):
+        return False
+    y0, H = int(ys.min()), int(ys.max() - ys.min() + 1)
+    minimo = max(2, H * 0.02)
+    righe = 0
+    for r in a[y0 + int(H * 0.72):y0 + int(H * 0.92)]:
+        b = np.flatnonzero(np.diff(np.concatenate(([0], r.astype(int), [0]))))
+        righe += int(((b[1::2] - b[::2]) >= minimo).sum() >= 3)
+    return righe >= H * 0.035

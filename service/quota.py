@@ -12,8 +12,12 @@ import math
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .config import CONFIG
+
+
+ITALIA = ZoneInfo("Europe/Rome")      # il server online usa l'ora di Greenwich
 
 
 class QuotaEsaurita(RuntimeError):
@@ -86,7 +90,7 @@ class Registro:
             "giorno_utc": d["giorno"], "neuroni_usati": round(d["neuroni"], 1), "tetto": self.tetto,
             "neuroni_rimasti": round(max(0.0, self.tetto - d["neuroni"]), 1), "chiamate": d["chiamate"],
             "bloccato_da_cloudflare": d.get("bloccato", False),
-            "azzeramento": az.isoformat(), "azzeramento_ora_italiana": az.astimezone().strftime("%d/%m %H:%M"),
+            "azzeramento": az.isoformat(), "azzeramento_ora_italiana": az.astimezone(ITALIA).strftime("%d/%m %H:%M"),
         }
 
     def prenota(self, costo: float, cosa: str) -> None:
@@ -112,7 +116,7 @@ class Registro:
             self._scrivi(d)
 
     def _messaggio(self, d: dict, motivo: str) -> str:
-        az = self.prossimo_azzeramento().astimezone()
+        az = self.prossimo_azzeramento().astimezone(ITALIA)
         return (f"Quota gratuita di oggi esaurita: {motivo}. Usati {d['neuroni']:.0f} di {self.tetto:.0f} neuroni. "
                 f"Il servizio riparte da solo il {az:%d/%m alle %H:%M}. Nessun fornitore a pagamento viene usato al suo posto.")
 

@@ -74,6 +74,15 @@ PASSO_VISIBILE = ("In every single frame one foot is clearly lifted off the grou
                   "the legs are never side by side and never in the same position in two frames, also in the front and back views.")
 
 
+DUE_E_DUE = "Every figure has exactly two arms and exactly two legs."
+
+
+def numero_dietro(descr_en: str) -> str:
+    """Il numero di maglia, detto in chiaro per la vista di spalle: da solo il modello lo dimentica."""
+    m = re.search(r"\b(?:number|no\.?|#)\s*#?(\d{1,2})\b", descr_en, re.I)
+    return f"The number {m.group(1)} is printed large in the center of the back of the shirt in every frame." if m else ""
+
+
 def palette_testo(palette: list[str] | None) -> str:
     return f"strict color palette: {', '.join(palette)}" if palette else ""
 
@@ -92,13 +101,17 @@ def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None, chi
 
 
 def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, fotogrammi: int, con_stile_ref: bool,
-                chiave: str = "verde", guida_frontale: int | None = None) -> str:
+                chiave: str = "verde", guida_frontale: int | None = None, manichini: int | None = None, di_spalle: bool = False) -> str:
     """guida_frontale: indice dell'immagine con la stessa riga vista di fronte (per la riga di spalle:
     il modello copia le pose delle gambe invece di disegnare il personaggio fermo)."""
     nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
     guida = (f"Image {guida_frontale} shows the same {fotogrammi} frames of this {nome} seen from the front. Redraw exactly those poses seen from behind: "
              f"frame by frame the same stride, the same lifted foot and the same arm swing as the matching figure in image {guida_frontale}, "
              "mirrored left-right because the camera is now behind the character; only the back is visible, not the face.") if guida_frontale is not None else ""
+    if manichini is not None:
+        guida = (f"Image {manichini} is only a pose guide: a row of {fotogrammi} plain gray mannequins, already seen from this camera angle. Figure by figure, from left to right, copy exactly the pose of the matching mannequin: "
+                 "the same leg in front, the same bent knee, the same lifted foot, the same arms. Neighbouring figures have clearly different leg positions. "
+                 "Do not copy the look of the mannequins: no gray skin, no joints, no blank faces; every figure is the character of image 0, fully dressed. " + DUE_E_DUE)
     return " ".join(x for x in [
         f"Game sprite sheet, camera angle for ALL frames: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), same face, outfit, colors and proportions, and the identical hairstyle with the same hair volume, length and texture as in image 0 seen from every side, but seen from this camera angle.",
@@ -106,8 +119,9 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
         f"Show {fotogrammi} frames of a {nome} in a single horizontal row, left to right, evenly spaced, all the same size, full body, feet on the same baseline.",
         "Each figure stays entirely inside its own equal-width slot with a wide empty gap of background between neighbouring figures: arms, legs and hair never touch, cross or overlap the next figure.",
         f"Frames are {fasi}.",
-        PASSO_VISIBILE if animazione in ("camminata", "corsa") else "",
+        PASSO_VISIBILE if animazione in ("camminata", "corsa") and manichini is None else "",
         guida,
+        numero_dietro(descr_en) if di_spalle else "",
         f"Every frame uses the same camera angle: {vista}.",
         "In the art style of image 1." if con_stile_ref else "",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
@@ -138,12 +152,16 @@ def ripiego_traduzione(descr: str) -> str:
 
 
 def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, indice: int, totale: int,
-                      chiave: str = "verde") -> str:
-    """Rigenera un solo fotogramma sbagliato: image 0 = personaggio, image 1 = un fotogramma giusto della stessa riga."""
+                      chiave: str = "verde", manichino: bool = False, di_spalle: bool = False) -> str:
+    """Rigenera un solo fotogramma sbagliato: image 0 = personaggio, image 1 = un fotogramma giusto della stessa riga,
+    oppure (manichino=True) la sagoma guida della posa che serve."""
     nome, fasi = ANIMAZIONI.get(animazione, ANIMAZIONI["fermo"])
     return " ".join(x for x in [
         f"Single game sprite frame, camera angle: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), identical hairstyle and hair volume, drawn exactly from the same camera angle and in the same direction as the figure in image 1.",
+        ("Image 1 is only a pose guide, a plain gray mannequin: copy exactly its pose, the same leg in front, the same bent knee, the same lifted foot, the same arms. "
+         "Do not copy its look: no gray skin, no joints, no blank face; the figure is the character of image 0, fully dressed. " + DUE_E_DUE) if manichino else "",
+        numero_dietro(descr_en) if di_spalle else "",
         VESTITI_SENZA_MARCHI + ".", COLORI_COME_RIF,
         f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi}).",
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
@@ -211,6 +229,19 @@ def stile_sfondo(stile: str | None) -> str:
 
 def ruoli_per_livelli(n: int) -> list[str]:
     return {1: ["lontano"], 2: ["lontano", "vicino"], 3: ["lontano", "medio", "vicino"], 4: ["lontano", "lontano_medio", "medio", "vicino"]}[n]
+
+
+_PUBBLICO = re.compile(r"\b(pubblico|tifos[oi]|folla|affollat\w*|gremit\w*|spettator\w*|crowd\w*|spectators?|fans|packed|audience)\b", re.I)
+_SENZA_PUBBLICO = re.compile(r"\b(vuot[oaie]|desert[oaie]|abbandonat\w*|empty|abandoned|(senza|nessuno?|no|without)\s+(il\s+|a\s+)?(pubblico|tifosi|folla|spettator\w*|crowd|spectators?|fans|audience))\b", re.I)
+
+
+def pubblico_richiesto(descr_it: str) -> bool:
+    """La descrizione di chi chiede vuole gli spalti pieni? Si guarda solo quella: il modello di testo a volte aggiunge o toglie la folla."""
+    return bool(_PUBBLICO.search(descr_it)) and not _SENZA_PUBBLICO.search(descr_it)
+
+
+FOLLA = ("with every seat taken by a dense cheering crowd: row upon row of many tiny simplified spectators sitting side by side, small round heads and bright shirts of many colors, "
+         "no empty seats, no bare rows")
 
 
 def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, oggetti: str = "") -> str:
@@ -285,6 +316,7 @@ VISTE_OGGETTO = {
 SISTEMA_TRADUZIONE_OGGETTO = (
     "You turn the description of one single object written in Italian into a short English visual description for an image generator. "
     "Keep every concrete visual detail: what it is, shape, parts, materials, colors, patterns, condition. "
+    "Mention wear, age, dirt or damage only if the Italian text does. "
     "In a soccer context 'pallone' is a soccer ball, 'porta' is a soccer goal with posts, crossbar and net, 'bandierina' is a corner flag, 'maglia' is a jersey, 'guanti' are goalkeeper gloves. "
     "Do not add people, characters, scenery or other objects. Do not invent new details. Answer with the description only, one line, no quotes, no preface."
 )
@@ -322,6 +354,17 @@ _ROVINATO = re.compile(r"\b(vecchi[oae]?|rovinat\w*|usat[oaie]|usurat\w*|consuma
 
 def chiave_oggetto(*testi: str) -> str:
     return "magenta" if any(t and _COSE_VERDI.search(t) for t in testi) else scegli_chiave(*testi)
+
+
+_USURA_EN = (r"(?:(?:slightly|a bit|a little|somewhat|lightly|very|well|heavily)[ -])?(?:worn(?:[ -]out)?|weathered|scuffed|scratched|aged|old|used|dirty|rusty|damaged|battered|faded)")
+
+
+def togli_usura(descr_it: str, descr_en: str) -> str:
+    """Il modello di testo a volte aggiunge "slightly worn and weathered" a un oggetto che nessuno ha chiesto rovinato."""
+    if _ROVINATO.search(descr_it):
+        return descr_en
+    t = re.sub(rf"(?:,\s*(?:and\s+)?|\s+(?:and|but|with an?|looking|appearing)\s+){_USURA_EN}(?:\s*(?:,|and|,\s*and)\s*{_USURA_EN})*(?:\s+(?:look|appearance|surface|finish|condition))?(?=\s*(?:[,.;]|$))", "", descr_en, flags=re.I)
+    return t.strip(" ,;") if len(t.strip(" ,;.")) >= 4 else descr_en
 
 
 def dettagli_oggetto(descr_it: str, descr_en: str) -> str:
