@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.1 — 2026-12-24
+- `generate_object`: le parti scure vicino al bordo non vengono più bucate dallo scontorno; tolti i riflessi del colore di fondo
+- Oggetti tondi: riconoscimento del cerchio, bordo netto e ombra a terra rimossa
+- Richiesta: disposizione dei pannelli del pallone classico, niente graffi o sporco se non richiesti, piante su fondo magenta
+
 ## V.0.6.0 — 2026-12-24
 - Nuovo tool `generate_object` (MCP, REST `/v1/generate_object`, CLI `oggetto`, pagina di prova): un oggetto di gioco con sfondo trasparente, 4 viste, formato automatico
 - `rotazione`: foglio sprite di un giro completo, ricavato ruotando l'immagine (zero neuroni)

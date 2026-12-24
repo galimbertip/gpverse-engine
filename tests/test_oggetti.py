@@ -146,3 +146,67 @@ def test_colore_di_fondo_formato_e_traduzione(tmp_path, reg):
     assert [formato_oggetto("auto", x) for x in ("porta da calcio", "bandierina", "portachiavi", "trofeo")] == ["largo", "alto", "quadrato", "quadrato"]
     assert ripiego_traduzione_oggetto("pallone da calcio bianco e nero") == "soccer ball white and black"
     assert stima_neuroni_oggetto(RichiestaOggetto(descrizione="porta da calcio")) > stima_neuroni_oggetto(RichiestaOggetto(descrizione="pallone"))
+
+
+def _palla_scura(n=512, fondo=(0, 255, 0)):
+    """Come nella prova V.0.6.0: pannelli scuri che riflettono il fondo vicino al bordo e ombra attaccata sotto."""
+    yy, xx = np.mgrid[0:n, 0:n].astype(float); r = n * .38; c = n / 2; d = np.hypot(xx - c, yy - c) / r
+    im = Image.new("RGB", (n, n), fondo)
+    ImageDraw.Draw(im).ellipse((c - r * .6, c + r * .86, c + r * .6, c + r * 1.08), fill=tuple(int(v * .24) for v in fondo))
+    a = np.asarray(im.filter(ImageFilter.GaussianBlur(4))).astype(float)
+    pan = ((np.floor((xx - c) / 60) + np.floor((yy - c) / 60)) % 2)[..., None]
+    col = np.where(pan > 0, [225, 225, 225], [22, 22, 24]) * (1 - .35 * np.clip(d, 0, 1) ** 3)[..., None]
+    k = (np.clip((d - .8) / .2, 0, 1) * .22)[..., None]
+    col = col * (1 - k) + np.array(fondo) * k
+    m = np.clip((1 - d) * r + .5, 0, 1)[..., None]
+    return Image.fromarray((a * (1 - m) + col * m).astype(np.uint8)), d
+
+
+def _ritaglia(im, chiave):
+    from service.imaging import pulisci_orli, rifinisci_oggetto, scontorna
+    liv, _ = scontorna(im, chiave=chiave)
+    return rifinisci_oggetto(pulisci_orli(liv, im, chiave), im, chiave)
+
+
+@pytest.mark.parametrize("chiave", [(0, 255, 0), (255, 0, 255)])
+def test_pallone_scuro_senza_buchi_riflessi_e_ombra(chiave):
+    im, d = _palla_scura(fondo=chiave)
+    r, tondo = _ritaglia(im, chiave)
+    a = np.array(r).astype(int)
+    assert tondo and (a[..., 3][d < .98] == 255).all(), "nessun buco"
+    assert (a[..., 3][d > 1.01] == 0).all(), "via l'ombra"
+    v = a[a[..., 3] > 60]
+    tinta = v[:, 1] - np.maximum(v[:, 0], v[:, 2]) if chiave[1] else np.minimum(v[:, 0], v[:, 2]) - v[:, 1]
+    assert (tinta > 12).mean() < 0.002, "niente riflessi del fondo"
+
+
+def test_viola_dell_oggetto_resta_su_fondo_magenta():
+    im = Image.new("RGB", (512, 512), (255, 0, 255)); d = ImageDraw.Draw(im)
+    d.rectangle((120, 100, 390, 420), fill=(40, 150, 60)); d.rectangle((200, 180, 310, 340), fill=(140, 60, 170))
+    a = np.array(_ritaglia(im, (255, 0, 255))[0])
+    assert np.abs(a[260, 255, :3].astype(int) - [140, 60, 170]).max() < 8 and a[110, 255, 3] == 255
+
+
+def test_solo_gli_oggetti_tondi_diventano_cerchi():
+    def prova(disegno):
+        im = Image.new("RGB", (512, 512), (0, 255, 0)); disegno(ImageDraw.Draw(im))
+        r, tondo = _ritaglia(im, (0, 255, 0))
+        return np.array(r), tondo
+    # medaglia con nastro: il nastro resta
+    a, tondo = prova(lambda d: (d.polygon([(180, 20), (330, 20), (270, 250), (240, 250)], fill=(200, 30, 40)), d.ellipse((156, 230, 356, 430), fill=(230, 190, 60))))
+    assert not tondo and a[60, 255, 3] == 255
+    # quadrato e coppa allungata
+    assert not prova(lambda d: d.rectangle((100, 100, 400, 400), fill=(90, 90, 200)))[1]
+    assert not prova(lambda d: d.ellipse((60, 160, 450, 360), fill=(90, 90, 200)))[1]
+    # ruota con i raggi: i vuoti restano vuoti
+    a, tondo = prova(lambda d: (d.ellipse((80, 80, 432, 432), fill=(40, 40, 40)), d.ellipse((130, 130, 382, 382), fill=(0, 255, 0)), d.rectangle((248, 100, 264, 410), fill=(120, 120, 120))))
+    assert tondo and a[200, 180, 3] == 0 and a[200, 256, 3] == 255 and a[90, 256, 3] == 255
+
+
+def test_richiesta_pallone_e_oggetti_rovinati():
+    from service.prompts import chiave_oggetto, dettagli_oggetto
+    t = dettagli_oggetto("pallone da calcio bianco e nero", "a black and white soccer ball")
+    assert "completely surrounded by white hexagons" in t and "no scratches" in t
+    assert dettagli_oggetto("vecchio forziere rovinato", "an old worn chest") == ""
+    assert "pentagons" not in dettagli_oggetto("pallone rosso", "a red soccer ball")
+    assert chiave_oggetto("albero", "a tree") == "magenta" and chiave_oggetto("pallone", "a ball") == "verde"

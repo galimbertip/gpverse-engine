@@ -316,18 +316,39 @@ def ripiego_traduzione_oggetto(descr: str) -> str:
     return out
 
 
+_COSE_VERDI = re.compile(r"\b(alber[oi]|piant[ae]|erba|cactus|fogli[ae]|cespugli[oi]?|trees?|plants?|grass|leaf|leaves|bush(es)?)\b", re.I)
+_ROVINATO = re.compile(r"\b(vecchi[oae]?|rovinat\w*|usat[oaie]|usurat\w*|consumat\w*|graffi\w*|rott[oaie]|antic\w*|arrugginit\w*|sporc\w*|old|worn|scratch\w*|damaged|broken|rusty|dirty|weathered)\b", re.I)
+
+
+def chiave_oggetto(*testi: str) -> str:
+    return "magenta" if any(t and _COSE_VERDI.search(t) for t in testi) else scegli_chiave(*testi)
+
+
+def dettagli_oggetto(descr_it: str, descr_en: str) -> str:
+    """Precisazioni che il modello da solo sbaglia: il disegno del pallone classico e i graffi non richiesti."""
+    d = descr_en.lower()
+    out = []
+    if "soccer ball" in d and "black" in d and "white" in d:
+        out.append("The ball has the classic 32-panel pattern and is mostly white: a few small black pentagons, each one completely surrounded by white hexagons; two black panels never touch each other.")
+    if not _ROVINATO.search(descr_it):
+        out.append("Brand-new condition: clean smooth surface with no scratches, no scuffs, no dirt.")
+    return " ".join(out)
+
+
 def stile_oggetto(stile: str | None) -> str:
     s = (stile or STILE_PREDEFINITO).strip()
     return STILI_OGGETTO.get(s.lower(), s)
 
 
-def prompt_oggetto(descr_en: str, vista: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, ruota: bool = False) -> str:
+def prompt_oggetto(descr_en: str, vista: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, ruota: bool = False, dettagli: str = "") -> str:
     nome = CHIAVI[chiave][0]
     return " ".join(x for x in [
         f"One single isolated object for a video game: {descr_en}, {VISTE_OGGETTO[vista]}.",
         f"The complete object is visible, centered and large, with a margin of empty background on all four sides, nothing cropped. It stands alone on a flat solid {nome} chroma key background: "
         f"the exact same {nome} fills everything around it and shows through every hole, gap and net opening.",
+        dettagli,
         "The object is plain and unbranded: no logos, no brand names, no writing.",
+        "Its surface does not reflect the background color, and there is nothing underneath it.",
         "It is perfectly round and lit evenly from the front, with the same soft shading all around." if ruota else "",
         "Image 0 only shows the art style to use: copy its line work, shading and color treatment, not its subject." if con_stile_ref else "",
         stile_oggetto(stile) + ".", palette_testo(palette),

@@ -16,10 +16,10 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (anteprima_oggetti, difetti_oggetto, gif_oggetto, palette, pixel_art, pulisci_orli, ritaglia, ruota_oggetto, scala_a, scontorna)
+from .imaging import (anteprima_oggetti, difetti_oggetto, gif_oggetto, palette, pixel_art, pulisci_orli, rifinisci_oggetto, ritaglia, ruota_oggetto, scala_a, scontorna)
 from .models import FileAsset, RichiestaOggetto, RisultatoOggetto
-from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_OGGETTO, calcio_non_americano, formato_oggetto, prompt_oggetto, ripiego_traduzione_oggetto,
-                      scegli_chiave, stile_oggetto)
+from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_OGGETTO, calcio_non_americano, chiave_oggetto, dettagli_oggetto, formato_oggetto, prompt_oggetto, ripiego_traduzione_oggetto,
+                      stile_oggetto)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 MISURE = {"quadrato": (512, 512), "largo": (1024, 512), "alto": (512, 1024)}
@@ -81,10 +81,10 @@ def generate_object(req: RichiestaOggetto, fornitore=None, cartella: Path | None
     refs = [stile_ref] if stile_ref is not None else None
     formato = formato_oggetto(req.formato, req.descrizione)
     w, h = MISURE[formato]
-    chiave = scegli_chiave(req.descrizione, descr_en)
+    chiave = chiave_oggetto(req.descrizione, descr_en)
     colore = CHIAVI[chiave][1]
     pixel = req.stile.strip().lower() == "pixel"
-    p = prompt_oggetto(descr_en, req.vista, req.stile, req.palette, chiave, stile_ref is not None, req.rotazione > 1)
+    p = prompt_oggetto(descr_en, req.vista, req.stile, req.palette, chiave, stile_ref is not None, req.rotazione > 1, dettagli_oggetto(req.descrizione, descr_en))
 
     def genera(s: int, nome: str):
         nonlocal neuroni
@@ -94,7 +94,8 @@ def generate_object(req: RichiestaOggetto, fornitore=None, cartella: Path | None
         rgba, metodo = scontorna(g.immagine, chiave=colore)
         giusto = metodo.startswith(("chiave", "ai"))
         if metodo.startswith("chiave"):
-            rgba = pulisci_orli(rgba, g.immagine, colore)
+            rgba, tondo = rifinisci_oggetto(pulisci_orli(rgba, g.immagine, colore), g.immagine, colore)
+            metodo += ", cerchio esatto" if tondo else ""
         return rgba, metodo, difetti_oggetto(rgba, giusto)
 
     files: dict[str, FileAsset] = {}

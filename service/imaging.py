@@ -722,6 +722,91 @@ def ruota_oggetto(img: Image.Image, fotogrammi: int, lato: int) -> list[Image.Im
     return out
 
 
+def _purezza(p: np.ndarray, chiave: tuple[int, int, int]) -> np.ndarray:
+    """Quanto un pixel è fatto solo del colore del fondo, anche scuro: 1 = fondo o ombra sul fondo, 0 = colore dell'oggetto."""
+    if chiave[1] > chiave[0]:
+        forte, altri = p[..., 1], np.maximum(p[..., 0], p[..., 2])
+    else:
+        forte, altri = np.minimum(p[..., 0], p[..., 2]), p[..., 1]
+    return np.clip((forte - altri) / np.maximum(forte, 1), 0, 1)
+
+
+def trova_cerchio(m: np.ndarray, tolleranza: float = 0.012) -> tuple[float, float, float] | None:
+    """Cerchio che segue il contorno della figura (cx, cy, r), anche se sotto c'è attaccata un'ombra. None se non è tonda."""
+    H, W = m.shape
+    righe, col = np.flatnonzero(m.any(1)), np.flatnonzero(m.any(0))
+    if len(righe) < 24 or len(col) < 24:
+        return None
+    pt = np.concatenate([
+        np.stack([m[righe].argmax(1), righe], 1), np.stack([W - 1 - m[righe, ::-1].argmax(1), righe], 1),
+        np.stack([col, m[:, col].argmax(0)], 1), np.stack([col, H - 1 - m[::-1, col].argmax(0)], 1)]).astype(np.float64)
+    rng = np.random.default_rng(0)
+    t = pt[rng.integers(0, len(pt), (400, 3))]
+    (x1, y1), (x2, y2), (x3, y3) = t[:, 0].T, t[:, 1].T, t[:, 2].T
+    det = 2 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+    ok = np.abs(det) > 1e-6
+    det = np.where(ok, det, 1)
+    q1, q2, q3 = x1 ** 2 + y1 ** 2, x2 ** 2 + y2 ** 2, x3 ** 2 + y3 ** 2
+    cx = (q1 * (y2 - y3) + q2 * (y3 - y1) + q3 * (y1 - y2)) / det
+    cy = (q1 * (x3 - x2) + q2 * (x1 - x3) + q3 * (x2 - x1)) / det
+    r = np.hypot(x1 - cx, y1 - cy)
+    ok &= (r > 0.3 * min(len(righe), len(col))) & (r < 0.7 * max(len(righe), len(col)))
+    if not ok.any():
+        return None
+    scarto = np.abs(np.hypot(pt[None, :, 0] - cx[:, None], pt[None, :, 1] - cy[:, None]) - r[:, None]) < tolleranza * r[:, None] + 1
+    k = int(np.where(ok, scarto.sum(1), -1).argmax())
+    dentro = pt[scarto[k]]
+    # affino con i minimi quadrati sui punti buoni
+    sol = np.linalg.lstsq(np.column_stack([2 * dentro, np.ones(len(dentro))]), (dentro ** 2).sum(1), rcond=None)[0]
+    cx, cy = float(sol[0]), float(sol[1])
+    r = float(np.sqrt(max(0.0, sol[2] + cx ** 2 + cy ** 2)))
+    angoli = np.floor((np.arctan2(dentro[:, 1] - cy, dentro[:, 0] - cx) + np.pi) / (2 * np.pi) * 36).astype(int) % 36
+    if len(dentro) < 0.6 * len(pt) or len(np.unique(angoli)) < 26:
+        return None
+    return cx, cy, r
+
+
+def rifinisci_oggetto(rgba: Image.Image, originale: Image.Image, chiave: tuple[int, int, int]) -> tuple[Image.Image, bool]:
+    """Dopo lo scontorno a chiave di un oggetto: riempie le parti scure bucate per errore, toglie i riflessi del fondo e, se
+    l'oggetto è tondo, segue il cerchio esatto (via l'ombra attaccata sotto). Restituisce anche se è tondo."""
+    a = np.array(rgba.convert("RGBA"))
+    p = np.asarray(originale.convert("RGB")).astype(np.float32)
+    verde = chiave[1] > chiave[0]
+    dist = np.sqrt(((p - np.array(chiave, np.float32)) ** 2).sum(-1))
+    puro = _purezza(p, chiave)
+    oggetto = (dist > 150) & (puro < 0.8)               # scuro ma non "ombra sul fondo": è l'oggetto
+    pieno = oggetto.copy()
+    cerchio = trova_cerchio((a[..., 3] > 60) | oggetto)
+    if cerchio:
+        cx, cy, r = cerchio
+        yy, xx = np.mgrid[0:a.shape[0], 0:a.shape[1]]
+        d = np.hypot(xx - cx, yy - cy)
+        fuori = (d > r + 2) & (a[..., 3] > 60)
+        vero = fuori & (puro < 0.4) & (p.max(-1) > 70)  # qualcosa di colorato fuori dal cerchio: un nastro, un manico…
+        if vero.sum() > 0.01 * np.pi * r * r:
+            cerchio = None
+        else:
+            pieno |= (d < r - 1) & (dist > 120)
+            a[..., 3] = np.where(pieno, 255, a[..., 3])
+            a[..., 3] = np.minimum(a[..., 3], (np.clip(r - 0.5 - d, 0, 1) * 255).astype(np.uint8))
+    if not cerchio:
+        a[..., 3] = np.where(pieno, 255, a[..., 3])
+    rgb = np.where(pieno[..., None], p, a[..., :3].astype(np.float32))
+    # niente tinta del fondo: nell'oggetto quel colore non c'è (il fondo è scelto apposta)
+    if verde:
+        rgb[..., 1] = np.minimum(rgb[..., 1], np.maximum(rgb[..., 0], rgb[..., 2]))
+    else:
+        ecc = np.clip(np.minimum(rgb[..., 0], rgb[..., 2]) - rgb[..., 1], 0, None)
+        vuoto = Image.fromarray(((a[..., 3] < 40) * 255).astype(np.uint8))
+        largo = max(9, min(a.shape[:2]) // 10)          # fin qui può arrivare un riflesso
+        lontano = np.asarray(vuoto.resize((a.shape[1] // 4, a.shape[0] // 4)).filter(ImageFilter.MaxFilter(largo // 4 * 2 + 1)).resize(vuoto.size)) == 0
+        if (ecc[lontano] > 40).mean() > 0.02 if lontano.any() else False:   # rosa o viola anche al centro: è il colore dell'oggetto
+            ecc = ecc * (np.asarray(vuoto.filter(ImageFilter.MaxFilter(21))) > 0)
+        rgb[..., 0] -= ecc; rgb[..., 2] -= ecc
+    a[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    return Image.fromarray(a, "RGBA"), bool(cerchio)
+
+
 def difetti_oggetto(rgba: Image.Image, fondo_giusto: bool = True) -> list[str]:
     """Che cosa non va nell'oggetto scontornato (elenco vuoto = tutto bene)."""
     a = np.asarray(rgba)[..., 3] > 128
