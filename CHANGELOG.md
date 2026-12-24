@@ -13,6 +13,10 @@ Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__
 
 
 
+
+## V.0.4.1 — 2026-12-24
+- Parallasse: anche il livello lontano usa il miglior punto di taglio (la dissolvenza larga sovrapponeva i riflettori agli spalti)
+- Prompt: livello lontano senza strutture vicine; livello vicino con elementi grandi nel terzo inferiore, niente veicoli
 ## V.0.4.0 — 2026-12-24
 - `generate_background` (MCP, REST `/v1/generate_background`, pagina di prova)
   - parallasse: livello lontano opaco reso ciclico con dissolvenza dei bordi; livelli vicini su fondo magenta (verde se la scena è rosa/viola), scontornati e resi ciclici con il miglior punto di taglio (niente oggetti fantasma)

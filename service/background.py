@@ -140,7 +140,8 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
                 metodo = "opaco"
             else:
                 liv, metodo = scontorna(g.immagine, chiave=colore)
-            liv = rendi_ciclico(liv, o, orizzontale=True) if ruolo == "lontano" else ciclo_miglior_taglio(liv, o * 2)
+            # punto di ripetizione scelto dove inizio e fine si somigliano: niente sovrapposizioni "fantasma"
+            liv = ciclo_miglior_taglio(liv, o * 2)
             if pixel:
                 liv = pixel_art(liv, max(64, h // 4), req.palette)
             livelli.append(liv)

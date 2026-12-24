@@ -167,10 +167,12 @@ def chiave_sfondo(*testi: str) -> str:
 
 _NESSUNO = "no characters, no people, no animals in the foreground, no text, no letters, no logos, no UI, no watermark, no frame"
 RUOLI_LIVELLO = {
-    "lontano": "Only the sky and the far horizon: distant skyline, far mountains or far landscape, nothing close to the viewer",
+    "lontano": ("Only the sky and the far horizon: distant skyline, far mountains or far landscape, very small and low near the bottom, nothing close to the viewer; "
+                "no stands, no buildings, no towers or large structures in the foreground or middle distance, because nearer layers will be drawn on top"),
     "lontano_medio": "Only far-middle elements such as distant hills, far buildings or far tree lines",
     "medio": "Only middle-distance elements such as buildings, stands, trees or hills, whatever fits the scene",
-    "vicino": "Only the closest foreground elements such as a ground strip, grass, fences, rocks or small props, whatever fits the scene, low and along the bottom",
+    "vicino": ("Only the closest foreground elements, large because they are near the camera, filling the bottom third of the image: a ground strip plus "
+               "things such as grass, low walls, fences, advertising boards without text, rocks or bushes, whatever fits the scene; no vehicles"),
 }
 
 
