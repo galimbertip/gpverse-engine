@@ -17,6 +17,10 @@ from zoneinfo import ZoneInfo
 from .config import CONFIG
 
 
+# Un rifiuto di Cloudflare non vale per tutta la giornata: subito dopo la mezzanotte UTC il suo contatore può
+# essere ancora quello del giorno prima. Dopo la pausa si riprova; un tentativo rifiutato non costa nulla.
+PAUSA_BLOCCO = timedelta(minutes=20)
+
 ITALIA = ZoneInfo("Europe/Rome")      # il server online usa l'ora di Greenwich
 
 
@@ -75,21 +79,28 @@ class Registro:
         except (FileNotFoundError, json.JSONDecodeError):
             d = {}
         if d.get("giorno") != self.oggi():
-            d = {"giorno": self.oggi(), "neuroni": 0.0, "chiamate": 0, "bloccato": False}
+            d = {"giorno": self.oggi(), "neuroni": 0.0, "chiamate": 0, "bloccato_fino": None}
         return d
 
     def _scrivi(self, d: dict) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self.file.write_text(json.dumps(d, indent=1), encoding="utf-8")
 
+    @staticmethod
+    def _pausa(d: dict) -> datetime | None:
+        """Fine della pausa in corso dopo un rifiuto di Cloudflare; None se si può generare."""
+        fino = datetime.fromisoformat(d["bloccato_fino"]) if d.get("bloccato_fino") else None
+        return fino if fino and datetime.now(timezone.utc) < fino else None
+
     def stato(self) -> dict:
         with self._lock:
             d = self._leggi()
-        az = self.prossimo_azzeramento()
+        az, pausa = self.prossimo_azzeramento(), self._pausa(d)
         return {
             "giorno_utc": d["giorno"], "neuroni_usati": round(d["neuroni"], 1), "tetto": self.tetto,
             "neuroni_rimasti": round(max(0.0, self.tetto - d["neuroni"]), 1), "chiamate": d["chiamate"],
-            "bloccato_da_cloudflare": d.get("bloccato", False),
+            "bloccato_da_cloudflare": pausa is not None,
+            "riprova_dalle_ora_italiana": pausa.astimezone(ITALIA).strftime("%d/%m %H:%M") if pausa else None,
             "azzeramento": az.isoformat(), "azzeramento_ora_italiana": az.astimezone(ITALIA).strftime("%d/%m %H:%M"),
         }
 
@@ -97,8 +108,13 @@ class Registro:
         """Controlla PRIMA della chiamata. Solleva QuotaEsaurita se non c'è spazio."""
         with self._lock:
             d = self._leggi()
-            if d.get("bloccato"):
-                raise QuotaEsaurita(self._messaggio(d, "Cloudflare ha già segnalato la quota esaurita oggi"))
+            pausa = self._pausa(d)
+            if pausa:
+                raise QuotaEsaurita(
+                    f"Cloudflare ha appena segnalato la quota gratuita esaurita. Il servizio riprova dalle "
+                    f"{pausa.astimezone(ITALIA):%H:%M}; se la quota è davvero finita, si azzera il "
+                    f"{self.prossimo_azzeramento().astimezone(ITALIA):%d/%m alle %H:%M}. "
+                    f"Nessun fornitore a pagamento viene usato al suo posto.")
             if d["neuroni"] + costo > self.tetto:
                 raise QuotaEsaurita(self._messaggio(d, f"servirebbero ~{costo:.0f} neuroni per {cosa}"))
 
@@ -110,9 +126,10 @@ class Registro:
             self._scrivi(d)
 
     def blocca(self) -> None:
+        """Cloudflare ha rifiutato per quota: ferma tutto per PAUSA_BLOCCO (al massimo fino all'azzeramento)."""
         with self._lock:
             d = self._leggi()
-            d["bloccato"] = True
+            d["bloccato_fino"] = min(datetime.now(timezone.utc) + PAUSA_BLOCCO, self.prossimo_azzeramento()).isoformat()
             self._scrivi(d)
 
     def _messaggio(self, d: dict, motivo: str) -> str:

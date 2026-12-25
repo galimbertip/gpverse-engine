@@ -54,7 +54,7 @@ class CloudflareWorkersAI:
         testo = " ".join(f"{e.get('code', '')} {e.get('message', '')}" for e in errs).lower()
         if r.status_code == 429 or any(k in testo for k in ("neurons", "allocation", "daily free", "3036", "capacity limit")):
             self.reg.blocca()
-            raise QuotaEsaurita("Cloudflare segnala la quota gratuita di oggi esaurita. Il servizio si ferma fino all'azzeramento (00:00 UTC). " + testo.strip())
+            raise QuotaEsaurita("Cloudflare segnala la quota gratuita di oggi esaurita. Il servizio si ferma per 20 minuti, poi riprova; la quota si azzera alle 00:00 UTC (subito dopo può servire qualche minuto). " + testo.strip())
         if r.status_code == 403 and ("5035" in testo or "paid" in testo or "upgrade" in testo):
             raise PianoNonGratuito("Cloudflare chiede il piano Workers Paid per questo modello. Il servizio non passa al piano a pagamento: serve scegliere un altro modello gratuito. " + testo.strip())
         if r.status_code >= 400 or body.get("success") is False:

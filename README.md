@@ -20,7 +20,7 @@ Prova minima con una sola immagine: `prova/LEGGIMI.md`.
 ```
 **Costo zero**: l'account Cloudflare deve restare sul piano **Workers Free**. Il servizio stima i neuroni prima di
 ogni lavoro, non supera 9.000 al giorno (la quota gratuita è 10.000, azzerata alle 00:00 UTC) e, se Cloudflare
-segnala quota finita o piano a pagamento, si ferma con un messaggio. Non esiste ripiego su fornitori a pagamento.
+segnala quota finita o piano a pagamento, si ferma con un messaggio (per la quota: 20 minuti, poi riprova). Non esiste ripiego su fornitori a pagamento.
 
 ## Uso
 **MCP** (Claude Code / Claude Desktop) — `.mcp.json` nel progetto che usa il servizio:

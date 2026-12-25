@@ -2,6 +2,10 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.5 — 2026-12-25
+- quota: dopo un rifiuto di Cloudflare il servizio si ferma 20 minuti e poi riprova (prima restava bloccato fino al giorno dopo, anche se la quota si era azzerata pochi minuti più tardi)
+- `quota_status` indica da che ora si può riprovare
+
 ## V.0.6.4 — 2026-12-24
 Difetti trovati nel confronto vero tra V.0.6.2 e V.0.6.3.
 - il controllo delle pose guarda i piedi a terra: un piede sollevato all'indietro non fa più scartare un fotogramma giusto

@@ -95,6 +95,27 @@ def test_registro_si_azzera_e_blocca(tmp_path):
         r.prenota(1, "prova")
 
 
+def test_un_rifiuto_di_cloudflare_non_blocca_tutto_il_giorno(tmp_path):
+    from datetime import datetime, timedelta, timezone
+    from service.quota import PAUSA_BLOCCO
+    file = tmp_path / "q.json"
+    r = Registro(file, tetto=100)
+    r.registra(30)
+    r.blocca()
+    st = r.stato()
+    assert st["bloccato_da_cloudflare"] and st["riprova_dalle_ora_italiana"]
+    d = json.loads(file.read_text())
+    adesso = datetime.now(timezone.utc)
+    assert datetime.fromisoformat(d["bloccato_fino"]) <= adesso + PAUSA_BLOCCO
+    d["bloccato_fino"] = (adesso - timedelta(seconds=1)).isoformat(); file.write_text(json.dumps(d))
+    r.prenota(20, "prova")  # pausa finita: si riprova
+    st = r.stato()
+    assert not st["bloccato_da_cloudflare"] and st["riprova_dalle_ora_italiana"] is None
+    assert st["neuroni_usati"] == 30, "la pausa non cancella i consumi già contati"
+    with pytest.raises(QuotaEsaurita):
+        r.prenota(80, "prova")  # il tetto resta valido
+
+
 @pytest.mark.parametrize("status,body,errore", [
     (429, {"success": False, "errors": [{"code": 3036, "message": "You have used up your daily free allocation of 10,000 neurons"}]}, "QuotaEsaurita"),
     (403, {"success": False, "errors": [{"code": 5035, "message": "This model requires the Workers Paid plan"}]}, "PianoNonGratuito"),
