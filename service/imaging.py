@@ -497,6 +497,15 @@ def salto_giunzione(liv: Image.Image, bordo: int = 8) -> float:
     return float(np.sqrt(((s - d)[r] ** 2).mean())) if r.any() else 0.0
 
 
+def stacco_nel_cielo(liv: Image.Image, soglia: float = 28, quota: float = 0.04) -> bool:
+    """Livello opaco (cielo): alla ripetizione una nuvola finisce di netto? Occupa poche righe, e nella media di salto_giunzione non si nota."""
+    a = np.asarray(liv.convert("RGBA")).astype(np.float32)
+    if (a[..., 3] < 250).any():
+        return False
+    d = np.sqrt(((a[:, 8:12, :3].mean(1) - a[:, -5:, :3].mean(1)) ** 2).sum(-1))
+    return bool((d > soglia).mean() > quota)
+
+
 def rendi_ripetibile(img: Image.Image, cerca: int, massimo: float = 45, proteggi_alti: bool = False) -> tuple[Image.Image, str]:
     """Miglior taglio; se inizio e fine sono comunque troppo diversi (un cespuglio contro un muro) l'immagine viene
     affiancata alla sua copia specchiata: larga il doppio, ma senza nessun taglio.
@@ -511,10 +520,47 @@ def rendi_ripetibile(img: Image.Image, cerca: int, massimo: float = 45, proteggi
             orlo = max(0, min(orlo, libero))
     if cerca >= 8:
         t = ciclo_miglior_taglio(img, cerca)
-        if salto_giunzione(t) <= massimo:
+        if salto_giunzione(t) <= massimo and not stacco_nel_cielo(t):
             return t, "miglior taglio"
-    a = np.asarray(img.convert("RGBA"))[:, orlo:img.width - orlo]
+    x0, x1 = orlo, img.width - orlo
+    if proteggi_alti and len(spicca):       # un palo vicino al lato, specchiato, diventerebbe una coppia: lo specchio passa per il suo centro
+        gruppi = np.split(spicca, np.flatnonzero(np.diff(spicca) > 10) + 1)
+        if len(gruppi) > 1:
+            for g, lato in ((gruppi[0], 0), (gruppi[-1], 1)):
+                if (g[0] if lato == 0 else img.width - 1 - g[-1]) < img.width * 0.18 and len(g) < img.width * 0.2:
+                    c = int(round((g[0] + g[-1]) / 2))
+                    x0, x1 = (c, x1) if lato == 0 else (x0, c + 1)
+    a = np.asarray(img.convert("RGBA"))[:, x0:x1]
     return Image.fromarray(np.concatenate([a, a[:, ::-1]], axis=1), "RGBA"), "specchiato"
+
+
+def prato_pulito(liv: Image.Image, fasce: int = 4) -> Image.Image:
+    """Campo da calcio in primo piano: ogni riga prende il suo colore prevalente (via aloni, ciuffi e righe di traverso; la linea laterale
+    resta) e il prato torna a fasce tagliate chiare e scure, che fanno vedere lo scorrimento. Se non è un prato non tocca niente."""
+    a = np.array(liv.convert("RGBA"))
+    piene = np.flatnonzero((a[..., 3] > 200).mean(1) > 0.9)
+    if len(piene) < 8:
+        return liv
+    righe = np.median(a[piene][..., :3], axis=1)
+    verdi = (righe[:, 1] > righe[:, 0] * 1.15) & (righe[:, 1] > righe[:, 2] * 1.15)
+    if verdi.mean() < 0.6:
+        return liv
+    tono = np.median(righe[verdi], axis=0)
+    verdi |= (righe[:, 1] > righe[:, 0] * 0.9) & (righe[:, 1] > righe[:, 2] * 1.5)       # fasce ingiallite da un alone: sono prato anche loro
+    # la luce cambia da una riga all'altra, la tinta no: niente fasce giallastre
+    lum = righe[verdi].sum(1, keepdims=True) / tono.sum()
+    righe[verdi] = tono * np.clip(lum, 0.8, 1.15)
+    W = a.shape[1]
+    chiaro = np.where((np.arange(W) * fasce // W) % 2 == 0, 1.05, 0.95)[None, :, None]
+    nuovo = np.repeat(righe[:, None], W, axis=1)
+    nuovo[verdi] = nuovo[verdi] * chiaro
+    a[piene, :, :3] = np.clip(nuovo, 0, 255).astype(np.uint8)
+    a[piene, :, 3] = 255
+    # sopra il bordo del prato via i ciuffi e i resti; ciò che è davvero alto (una bandierina) resta
+    sopra = a[:piene[0]]
+    basse = (sopra[..., 3] > 40).sum(0) < a.shape[0] * 0.05
+    sopra[:, basse] = 0
+    return Image.fromarray(a, "RGBA")
 
 
 def altezza_figura(liv: Image.Image, percentile: float = 50) -> int:

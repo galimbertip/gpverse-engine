@@ -394,7 +394,7 @@ def test_riga_quasi_tutta_sbagliata_viene_rifatta_intera(tmp_path, reg, monkeypa
 
     monkeypatch.setattr(ch, "fotogrammi_incoerenti", finto)
     f = FornitoreFinto()
-    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, seed=4, cella=64), fornitore=f, cartella=tmp_path)
+    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, animazione="esultanza", seed=4, cella=64), fornitore=f, cartella=tmp_path)
     assert len(f.chiamate) == 5, "riferimento + 3 righe + 1 riga rifatta"
     meta = json.loads(Path(res.json_dati.percorso).read_text())
     assert meta["generazione"]["controllo_direzione"]["fronte"]["fotogrammi_corretti"] == {"riga": "rifatta"}
@@ -410,9 +410,9 @@ def test_controllo_qualita_senza_quota_non_fa_fallire_il_lavoro(tmp_path, reg, m
                 raise QuotaEsaurita("finita")
             return super().genera(prompt, w, h, seed, riferimenti)
 
-    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=2, fotogrammi=4, seed=9, cella=64), fornitore=SenzaQuota(), cartella=tmp_path)
+    res = generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=2, fotogrammi=4, animazione="esultanza", seed=9, cella=64), fornitore=SenzaQuota(), cartella=tmp_path)
     meta = json.loads(Path(res.json_dati.percorso).read_text())
-    assert meta["generazione"]["controllo_direzione"]["fronte"]["fotogrammi_corretti"]["1"].startswith("lasciato")
+    assert meta["generazione"]["controllo_direzione"]["fronte"]["fotogrammi_corretti"]["1"].startswith("copiato")
     assert any("quota" in n for n in meta["generazione"]["note"])
 
 

@@ -74,6 +74,13 @@ PASSO_VISIBILE = ("In every single frame one foot is clearly lifted off the grou
                   "the legs are never side by side and never in the same position in two frames, also in the front and back views.")
 
 
+def maglia_liscia(p: str) -> str:
+    """Quando il numero lo disegna il servizio (ritocchi.stampa_numero), il modello deve lasciare la maglia senza scritte."""
+    p = p.replace("; the shirt number appears only on the front and on the back of the shirt like in image 0, never on the shorts", "")
+    p = p.replace(", shirt number not visible", "").replace("its own colors, pattern and number", "its own colors and pattern")
+    return p + " The shirt is completely blank on the chest and on the back: no number, no digits, no name, no letters."
+
+
 DUE_E_DUE = "Every figure has exactly two arms and exactly two legs."
 
 
@@ -174,6 +181,15 @@ def calcio_non_americano(testo_it: str, testo_en: str) -> str:
     if "american" in testo_it.lower():
         return testo_en
     return re.sub(r"(?<!american )\bfootball(er)?\b", lambda m: "soccer player" if m.group(1) else "soccer", testo_en, flags=re.I)
+
+
+def ora_giusta(testo_it: str, testo_en: str) -> str:
+    """Il modello di testo traduce "di sera" con "at sunset": se è chiesta la sera o la notte, il cielo deve essere scuro."""
+    if not re.search(r"\b(sera|serale|serata|notte|notturn[oaie])\b", testo_it, re.I) or re.search(r"\b(tramonto|crepuscolo|alba|imbrunire)\b", testo_it, re.I):
+        return testo_en
+    t = re.sub(r"\b(sunset|sundown|dusk|twilight|golden hour|evening)\b", "night", testo_en, flags=re.I)
+    t = re.sub(r"\b(?:in|during) the night\b|\bat the night\b", "at night", t, flags=re.I)
+    return t.rstrip(" .") + ", under a dark navy blue night sky" if "night sky" not in t.lower() else t
 
 
 SISTEMA_TRADUZIONE_SCENA = (

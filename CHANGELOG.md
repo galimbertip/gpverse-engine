@@ -2,6 +2,15 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.7 — 2026-12-25
+Difetti trovati nella prova con il modello vero della V.0.6.6 (`service/ritocchi.py`, senza neuroni in più).
+- corsa e camminata di fronte e di spalle: la seconda metà del passo è lo specchio della prima e un piede è sempre sollevato; se il personaggio non è simmetrico si specchiano solo le gambe
+- un fotogramma sostituito con una copia ora ha la gamba giusta (prima il personaggio zoppicava)
+- di profilo la gamba lontana è un po' in ombra, così le due metà del passo si distinguono
+- numero di maglia disegnato dal servizio (fermo, camminata, corsa), dritto anche nelle viste specchiate; il modello riceve una maglia senza numero
+- controllo qualità: scarta i fotogrammi con macchie di colore estranee e con i capelli diversi dal riferimento
+- `generate_background`: un riflettore vicino al lato non si raddoppia più nella ripetizione specchiata; campo da calcio senza aloni, ciuffi e righe incrociate; "di sera" e "di notte" non diventano più un tramonto; nuvole mai tagliate di netto dove il cielo si ripete
+
 ## V.0.6.6 — 2026-12-25
 - Cloudflare usa il codice 429 sia per la quota finita (3036) sia per i server pieni (3040): solo il primo ferma il servizio; nel secondo caso riprova dopo 3, 8 e 20 secondi e poi risponde 503
 - `quota_status` riporta l'ultimo rifiuto con le parole di Cloudflare (`ultimo_rifiuto`)

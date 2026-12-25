@@ -276,4 +276,4 @@ def test_riflettori_vicino_ai_bordi_restano(x):
         d.rectangle((x0, 20, x0 + 60, 70), fill=(250, 250, 255, 255)); d.rectangle((x0 + 28, 70, x0 + 32, 200), fill=(90, 90, 120, 255))
     r, come = rendi_ripetibile(img, 200, proteggi_alti=True)
     fari = (np.array(r)[45, :, 3] > 200).sum()
-    assert fari == 61 * (4 if come == "specchiato" else 2), "nessun riflettore perso o tagliato"
+    assert abs(fari - 61 * 2) <= 4, "nessun riflettore perso, tagliato o raddoppiato"

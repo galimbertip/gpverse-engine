@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import math
 import random
+import re
 import time
 from datetime import datetime
 from pathlib import Path
@@ -20,10 +21,10 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, togli_cielo, togli_margini, togli_puntini,
+from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, prato_pulito, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, togli_cielo, togli_margini, togli_puntini,
                       ridimensiona_ciclico, scontorna)
 from .models import FileAsset, RichiestaSfondo, RisultatoSfondo
-from .prompts import (CHIAVI, FOLLA, RIFLETTORI_INTERI, SISTEMA_PIANI, _RIFLETTORI, SISTEMA_TRADUZIONE_SCENA, calcio_non_americano, chiave_sfondo, prompt_livello, prompt_scena, pubblico_richiesto, prompt_tile,
+from .prompts import (CHIAVI, FOLLA, RIFLETTORI_INTERI, SISTEMA_PIANI, _RIFLETTORI, SISTEMA_TRADUZIONE_SCENA, calcio_non_americano, chiave_sfondo, ora_giusta, prompt_livello, prompt_scena, pubblico_richiesto, prompt_tile,
                       ripiego_traduzione, ruoli_per_livelli, stile_sfondo)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
@@ -36,6 +37,9 @@ VICINO_MAX = 0.33                  # sopra questa altezza gli oggetti in primo p
 
 def _al16(x: int) -> int:
     return max(256, min(1536, x)) // 16 * 16
+
+
+_CAMPO = re.compile(r"\b(soccer|calcio)\b", re.I)
 
 
 def _sovrapposizione(w: int) -> int:
@@ -63,12 +67,12 @@ def _traduci(fornitore, testo: str, log: list) -> str:
         if len(t) < 6:
             raise ValueError("traduzione vuota")
         log.append("descrizione tradotta dal modello di testo")
-        return calcio_non_americano(testo, t)
+        return ora_giusta(testo, calcio_non_americano(testo, t))
     except QuotaEsaurita:
         raise
     except Exception as e:
         log.append(f"traduzione di ripiego ({type(e).__name__})")
-        return ripiego_traduzione(testo)
+        return ora_giusta(testo, ripiego_traduzione(testo))
 
 
 def _piano(fornitore, ruolo: str, scena_en: str, log: list) -> str:
@@ -217,6 +221,8 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
                 ripetizione = f"lati sovrapposti di {sovrapposti} pixel"
             else:
                 liv, ripetizione = rendi_ripetibile(liv, o * 2, proteggi_alti=ruolo == "medio")
+            if ruolo == "vicino" and _CAMPO.search(f"{req.descrizione} {scena_en}"):
+                liv = prato_pulito(liv)
             if pixel:
                 liv = pixel_art(liv, max(64, h // 4), req.palette)
             livelli.append(liv)

@@ -82,6 +82,26 @@ def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: in
     return im.crop(im.getbbox())
 
 
+def sagoma_gambe(animazione: str, vista: str, indice: int, totale: int, altezza: int = 300) -> Image.Image:
+    """Dove sono le gambe nella posa prevista: 1 = quella vicina alla camera, 2 = quella lontana. Stesso ritaglio del manichino."""
+    a = math.radians(ANGOLO_VISTA[vista])
+    lato = altezza * 2
+    tutto, gambe = Image.new("L", (lato, lato), 0), Image.new("L", (lato, lato), 0)
+    da, dg = ImageDraw.Draw(tutto), ImageDraw.Draw(gambe)
+
+    def schermo(p):
+        vicino = p[0] * math.cos(a) + p[1] * math.sin(a)
+        return lato / 2 + (-p[0] * math.sin(a) + p[1] * math.cos(a)) * altezza, lato / 2 - (p[2] - vicino * 0.12) * altezza
+    for parte, p, q, s, grigio in _scheletro(animazione, indice / totale):
+        p, q, r = schermo(p), schermo(q), s * altezza / 2 + 2.5
+        da.line((*p, *q), fill=255, width=round(2 * r))
+        for x, y in (p, q):
+            da.ellipse((x - r, y - r, x + r, y + r), fill=255)
+        if parte in ("coscia", "stinco", "piede"):
+            dg.line((*p, *q), fill=1 if grigio > 200 else 2, width=5)
+    return gambe.crop(tutto.getbbox())
+
+
 def riga_manichini(animazione: str, vista: str, indici: list[int], totale: int, colore: tuple[int, int, int], w: int, h: int = 512) -> Image.Image:
     """Le pose richieste in fila, una per spazio uguale, sul fondo da togliere e con i piedi sulla stessa linea."""
     figure = [manichino(animazione, vista, i, totale, altezza=round(h * 0.86)) for i in indici]

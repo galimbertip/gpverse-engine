@@ -1,5 +1,6 @@
 """Sagome guida, controllo delle pose e correzioni nate dalla prima scena d'insieme (senza rete)."""
 import json
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -76,7 +77,8 @@ def test_corsa_guidata(tmp_path, monkeypatch, sbaglia):
     r = generate_character(req, fornitore=f, cartella=tmp_path)
     righe = [c for c in f.chiamate if "Game sprite sheet" in c[0]]
     assert len(righe) == 3 and all(n == 2 and "Image 1 is only a pose guide" in p for p, n in righe)
-    assert [("number 10 is printed large" in p) for p, _ in righe] == [False, False, True], "il numero va detto per la schiena"
+    assert not any(re.search(r"\b10\b", p) for p, _ in f.chiamate) and all("completely blank" in p for p, _ in righe), "il numero lo disegna il servizio"
+    assert r.metadati["numero_di_maglia"] == "10" and "number 10" in r.metadati["descrizione_modello"]
     corretti = json.loads(Path(r.json_dati.percorso).read_text())["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_corretti"]
     assert corretti == ({"1": "rigenerato", "3": "rigenerato"} if sbaglia else {}), corretti
     assert (Path(r.json_dati.percorso).parent / "grezzi" / "guida_sinistra_0.png").exists()

@@ -27,8 +27,9 @@ from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini, stessa_misura
+from .ritocchi import capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, maglia_liscia, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -117,12 +118,18 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         descr_en = ripiego_traduzione(req.descrizione)
         log.append(f"traduzione di ripiego ({type(e).__name__})")
 
+    # nelle pose composte il numero di maglia lo disegna il servizio; nelle altre (tiro, esultanza…) il busto si gira e resta al modello
+    descr_completa, numero, colore_numero = descr_en, None, None
+    if req.animazione in ("fermo", "camminata", "corsa"):
+        descr_en, numero, colore_numero = separa_numero(descr_en)
+    liscia = maglia_liscia if numero else (lambda p: p)
+
     stile_ref = _carica_immagine(req.riferimento_stile) if req.riferimento_stile else None
 
     # 2. riferimento
     chiave = scegli_chiave(req.descrizione, descr_en)
     colore_chiave = CHIAVI[chiave][1]
-    p_rif = prompt_riferimento(descr_en, req.stile, req.palette, chiave)
+    p_rif = liscia(prompt_riferimento(descr_en, req.stile, req.palette, chiave))
     if stile_ref is not None:
         p_rif = "Use the art style of image 0. " + p_rif
     g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
@@ -158,6 +165,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 if len(guida) == n:
                     refs_riga.append(riga_guida(guida, colore_chiave)); guida_idx = len(refs_riga) - 1
             p = prompt_riga(descr_en, req.stile, req.palette, testo_vista, req.animazione, n, stile_ref is not None, chiave, guida_idx, manichini_idx, nome.startswith("retro"))
+            p = liscia(p)
             if n == 1:
                 p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
             gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_riga)
@@ -178,10 +186,13 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             def rileva_dir(fr):
                 return sorted(set(fotogrammi_girati(fr)) | set(fotogrammi_di_profilo(fr, rif_rgba)))
 
+        # di fronte e di spalle, con le sagome, basta un disegno buono: le altre pose si ricavano da quello (passo_frontale)
+        ricavabile = guidata and nome in ("fronte", "retro") and req.fotogrammi % 2 == 0
+
         def anomali(fr):
             strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba))
             if guidata:
-                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f)} | set(fotogrammi_uguali(fr, req.animazione, nome))
+                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f)} | set(fotogrammi_uguali(fr, req.animazione, nome)) | set(colori_estranei(fr))
             return sorted(strani)
 
         def rifai(prompt, w, s, refs, nome_file):
@@ -201,7 +212,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
 
         info_rif = {}
         sbagliati = anomali(frames)
-        if len(sbagliati) > len(frames) / 2 and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA:
+        if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA:
             r2 = rifai(prompts_righe[nome], _riga_w(len(frames)), seed + 50, refs_riga, f"riga_{nome}_rifatta.jpg")
             if r2 is not None:
                 nuovi, _ = separa_fotogrammi(r2, len(frames))
@@ -209,17 +220,17 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                     frames = nuovi; info_rif["riga"] = "rifatta"
                 sbagliati = anomali(frames)
         buoni = [i for i in range(len(frames)) if i not in sbagliati]
-        for i in sbagliati:
+        for i in ([] if ricavabile and buoni else sbagliati):
             if not buoni and not guidata:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono come esempio)"; continue
             esempio = (riga_manichini(req.animazione, nome, [i], len(frames), colore_chiave, 256, 512) if guidata
                        else _su_fondo(frames[buoni[0]], colore_chiave))
-            pf = prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave, guidata, nome.startswith("retro"))
+            pf = liscia(prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, req.animazione, i, len(frames), chiave, guidata, nome.startswith("retro")))
             r1 = rifai(pf, 512, seed + 100 + i, [refs_modello[0], esempio], f"rifatto_{nome}_{i}.jpg")
-            if r1 is None:
+            if r1 is None and not buoni:
                 info_rif[str(i)] = "lasciato (limite di rifacimenti o quota)"; continue
-            nuovo = ritaglia(r1)
-            if i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
+            nuovo = ritaglia(r1) if r1 is not None else None
+            if nuovo is not None and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
             elif not buoni:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono da copiare)"
@@ -227,17 +238,26 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 j = (i + len(frames) // 2) % len(frames)
                 j = j if j in buoni else buoni[0]
                 frames[i] = frames[j].copy(); info_rif[str(i)] = f"copiato dal fotogramma {j}"
+        info_dir = {"fotogrammi_corretti": info_rif}
+        if ricavabile:
+            frames = [ritaglia(f) for f in frames]
+            frames, passo = passo_frontale(frames, rif_rgba, req.animazione, nome, set(anomali(frames)) | set(capelli_diversi(frames, rif_rgba)))
+            info_dir.update(passo)
         if guidata:
             frames = stessa_misura([ritaglia(f) for f in frames], req.animazione, nome)
-        info_dir = {"fotogrammi_corretti": info_rif}
         if nome in GUARDA_A_SINISTRA:
             frames, d = orienta_profilo(frames)
             info_dir.update(d)
+        if guidata and nome in ("sinistra", "fronte_sinistra", "retro_sinistra"):
+            frames = [ombra_gamba_lontana(f, req.animazione, nome, i, len(frames)) for i, f in enumerate(frames)]
         direzioni[nome] = info_dir
         righe_per_vista[nome] = frames
     for nome, _, specchio in VISTE[req.angolazioni]:
         if specchio:
             righe_per_vista[nome] = [ImageOps.mirror(f) for f in righe_per_vista[specchio]]
+    if numero:                      # dopo gli specchi, così il numero resta dritto
+        righe_per_vista = {v: [stampa_numero(f, numero, v, colore_numero) for f in fr] for v, fr in righe_per_vista.items()}
+        rif_rgba = stampa_numero(rif_rgba, numero, "fronte", colore_numero)
     ordine = [v[0] for v in VISTE[req.angolazioni]]
     righe = [righe_per_vista[n] for n in ordine]
 
@@ -266,7 +286,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     meta = {
         "servizio": NOME, "versione": VERSIONE, "firma": FIRMA, "firma_codificata": FIRMA_CODIFICATA,
         "tipo": "personaggio", "id": job, "creato": datetime.now().astimezone().isoformat(timespec="seconds"),
-        "descrizione": req.descrizione, "descrizione_modello": descr_en,
+        "descrizione": req.descrizione, "descrizione_modello": descr_completa, "numero_di_maglia": numero,
         "stile": req.stile, "stile_prompt": stile_testo(req.stile), "palette_richiesta": req.palette, "palette": pal, "seed": seed,
         "riferimento_stile": bool(req.riferimento_stile),
         "foglio": {"larghezza": foglio.width, "altezza": foglio.height, "cella": {"w": cella[0], "h": cella[1]}, "colonne": req.fotogrammi, "righe": len(righe),
