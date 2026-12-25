@@ -21,14 +21,14 @@ from .character import _carica_immagine, _salva, _slug, _su_fondo
 from .config import CONFIG
 from .imaging import _tieni_figura_principale, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna
 from .models import FileAsset, RichiestaCreatura, RisultatoCreatura
-from .pose_animali import (allinea, andatura, foglio_guida, fotogrammi_fermi, griglia, guarda_a_destra, manichino, misura_corpo, respiro, somiglianza, troppe_zampe)
+from .pose_animali import (allinea, andatura, foglio_guida, fotogrammi_fermi, griglia, guarda_a_destra, manichino, misura_corpo, respiro, somiglianza, troppe_zampe, zampe_da_fermo)
 from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_CREATURA, prompt_creatura_pose, prompt_creatura_riferimento, ripiego_traduzione_creatura, scegli_chiave, stile_oggetto)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 from .ritocchi import colori_estranei
 
 RIF_W, RIF_H = 1024, 768
 CELLA = 512
-MAX_RIFACIMENTI = 2
+MAX_RIFACIMENTI = 3
 FPS = {"fermo": 5, "camminata": 7, "corsa": 11}
 VISTE_CREATURA = {2: [("sinistra", None), ("destra", "sinistra")], 4: [("fronte", None), ("sinistra", None), ("destra", "sinistra"), ("retro", None)]}
 SOMIGLIANZA_MINIMA = 0.38           # sotto, la posa disegnata non ha niente a che fare con quella chiesta
@@ -54,7 +54,7 @@ def stima_neuroni_creatura(r: RichiestaCreatura) -> float:
             c, h = griglia(len(g))
             tot += costo_klein4b(c * CELLA, h * CELLA, [(500, 375), (500, 500)] + stile)
     if r.animazione != "fermo":
-        tot += costo_klein4b(CELLA, CELLA, [(500, 375), (500, 500)])      # margine: una posa rifatta
+        tot += 2 * costo_klein4b(CELLA, CELLA, [(500, 375), (500, 500)])      # margine: due pose rifatte
     return round(tot, 1)
 
 
@@ -102,7 +102,7 @@ def _vuota(f: Image.Image, area_cella: float) -> bool:
     return (np.asarray(f.getchannel("A")) > 100).sum() < area_cella * .025
 
 
-def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], rif: Image.Image, vista: str, area_cella: float = CELLA * CELLA) -> dict[int, list[str]]:
+def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], rif: Image.Image, vista: str, area_cella: float = CELLA * CELLA, ferme: list[int] = ()) -> dict[int, list[str]]:
     d: dict[int, list[str]] = {}
     fermi, estranei = fotogrammi_fermi(frames, guide), colori_estranei(frames)
     base = _colore_medio(rif)
@@ -117,6 +117,8 @@ def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], rif: Image
                 x.append("posa diversa dalla guida")
             if vista == "sinistra" and np.abs(_colore_medio(f) - base).max() > 45:
                 x.append("colori diversi dal riferimento")
+            if i in ferme:
+                x.append("zampe rimaste come da fermo")
             if i in fermi:
                 x.append("posa uguale a un'altra")
             if i in estranei:
@@ -180,7 +182,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 guida = foglio_guida(req.animazione, vista, gr, n, colore, corpo, CELLA)
                 guida.save(grezzi / f"guida_{vista}_{k}.png")
                 p = prompts[vista] = prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], len(gr), chiave, stile_ref is not None)
-                r = fornitore.genera(p, guida.width, guida.height, seed + 1 + k, [*refs, guida])
+                r = fornitore.genera(p, guida.width, guida.height, seed + 1 + k, [guida, *refs])
                 neuroni += r.neuroni
                 r.immagine.save(grezzi / f"pose_{vista}_{k}.jpg", quality=92)
                 frames += separa_griglia(scontorna(r.immagine, chiave=colore)[0], len(gr))
@@ -188,8 +190,12 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 girati = [i for i, f in enumerate(frames) if guarda_a_destra(f, guide[i])]
                 frames = [ImageOps.mirror(f) if i in girati else f for i, f in enumerate(frames)]
                 info["specchiati"] = girati
-            # 3. le pose sbagliate si rifanno da sole, al massimo due per lavoro; se non migliorano resta il disegno di prima
-            difetti = difetti_pose(frames, guide, rif, vista)
+            # 3. le pose sbagliate si rifanno da sole, al massimo tre per lavoro; se non migliorano resta il disegno di prima
+            def controlla(fr):
+                pieni = all(not _vuota(f, CELLA * CELLA) for f in fr)
+                ferme = zampe_da_fermo(fr, list(zip(guide, infos)), rif, corpo, UNITA) if vista == "sinistra" and req.animazione == "corsa" and pieni else []
+                return difetti_pose(fr, guide, rif, vista, ferme=ferme)
+            difetti = controlla(frames)
             info["difetti_prima"] = {str(i): x for i, x in difetti.items()}
             for i in sorted(difetti, key=lambda j: -len(difetti[j])):
                 if finita or rifatti >= MAX_RIFACIMENTI:
@@ -198,7 +204,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 guida = foglio_guida(req.animazione, vista, [indici[i]], n, colore, corpo, CELLA)
                 try:
                     r = fornitore.genera(prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], 1, chiave, stile_ref is not None),
-                                         CELLA, CELLA, seed + 100 + i, [*refs, guida])
+                                         CELLA, CELLA, seed + 100 + i, [guida, *refs])
                 except QuotaEsaurita:
                     finita = True; log.append("controllo interrotto: quota gratuita finita"); break
                 except Exception as e:
@@ -209,10 +215,10 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 if vista == "sinistra" and guarda_a_destra(f, guide[i]):
                     f = ImageOps.mirror(f)
                 prova = frames[:i] + [f] + frames[i + 1:]
-                dopo = difetti_pose(prova, guide, rif, vista)
+                dopo = controlla(prova)
                 if len(dopo.get(i, [])) < len(difetti[i]):
                     frames = prova; info.setdefault("rifatti", []).append(i)
-            finali = difetti_pose(frames, guide, rif, vista)
+            finali = controlla(frames)
             info["difetti"] = {str(i): x for i, x in finali.items()}
             if len([1 for x in finali.values() if "figura assente" in x]) == len(frames):
                 raise RuntimeError(f"Il modello non ha disegnato le pose ({vista}): riprova con un altro seed.")

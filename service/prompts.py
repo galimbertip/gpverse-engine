@@ -490,16 +490,19 @@ def prompt_creatura_riferimento(descr_en: str, stile: str, palette: list[str] | 
 
 
 def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, vista: str, passo: str, quante: int, chiave: str, con_stile_ref: bool) -> str:
-    """image 0 = l'animale, ultima immagine = le sagome guida, nella stessa disposizione del foglio da disegnare."""
-    guida = f"image {2 if con_stile_ref else 1}"
-    posto = {1: "One single drawing of the animal, centered.", 2: "Exactly 2 separate drawings of the same animal side by side: one on the left, one on the right.",
-             4: "Exactly 4 separate drawings of the same animal in a 2 by 2 grid: two in the top row, two in the bottom row, wide empty space between them, no lines between them."}[quante]
+    """image 0 = le sagome guida, nella stessa disposizione del foglio; image 1 = l'animale; image 2 = lo stile.
+    La guida va per prima: il modello parte dalla prima immagine, e se è l'animale fermo ne ricopia le zampe."""
+    posto = {1: "Image 0 shows one gray mannequin of a four-legged animal", 2: "Image 0 shows 2 gray mannequins of a four-legged animal side by side",
+             4: "Image 0 shows 4 gray mannequins of a four-legged animal in a 2 by 2 grid"}[quante]
+    tutti = "the mannequin" if quante == 1 else "every mannequin"
     return " ".join(x for x in [
-        f"Game sprite sheet. {posto} Camera angle in every drawing: {_VISTE_CREATURA[vista]}.",
-        f"The exact same animal as in image 0 ({descr_en}): identical fur colors and markings in the same places, identical head, ears, tail and proportions, same size in every drawing.",
-        "Use the art style of image 1." if con_stile_ref else "",
-        f"{guida[0].upper() + guida[1:]} is only a pose guide made of plain gray mannequins in the same layout: copy exactly the pose of each one, the position of every single leg, the bend of every joint, the tilt of the body. "
-        "Do not copy its look: no gray body, no round joints, no blank face; every figure is the finished animal of image 0, with its eyes, nose, fur and paws.",
+        f"{posto}; they are only a pose guide. Repaint {tutti} as the finished animal of image 1 ({descr_en}), in the same place, at the same size and in exactly the same pose: "
+        "each of the four legs stays exactly where the mannequin has it, with the same bend of every joint and the same tilt of the body.",
+        "Take from image 1 only the look of the animal: fur colors, markings in the same places, head, ears, tail, collar. Do not take its pose: image 1 stands still, the drawings are in motion.",
+        "Nothing gray and no round joints remain; every figure has eyes, nose, fur and paws.",
+        "Use the art style of image 2." if con_stile_ref else "",
+        f"Camera angle in every drawing: {_VISTE_CREATURA[vista]}.",
+        "Wide empty space between the drawings, no lines between them." if quante > 1 else "",
         QUATTRO_ZAMPE + ".", f"Motion: {_ANDATURE[passo]}.",
         "The two legs on the far side of the body are the same color, only slightly darker." if vista == "sinistra" else "",
         _stile_creatura(stile) + ".", palette_testo(palette) + "." if palette else "", _sfondo_creatura(chiave) + ".",

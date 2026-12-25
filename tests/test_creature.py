@@ -44,7 +44,7 @@ class FornitoreCreature:
             img = Image.new("RGB", (w, h), VERDE); img.paste(f, ((w - 768) // 2, 0))
             img = ImageOps.mirror(img) if self.rif_a_destra else img
         else:
-            img = riferimenti[-1].copy()
+            img = riferimenti[0].copy()
             assert img.size == (w, h), "la guida deve avere la stessa disposizione del foglio chiesto"
             if self.guasto and len(self.chiamate) == 2:
                 img = self.guasto(img)
@@ -182,3 +182,25 @@ def test_api_protetta_e_stima(monkeypatch):
     assert c.post("/v1/generate_creature", json={"descrizione": "cane"}).status_code == 401
     s = [c.get("/v1/stima_creatura", params=p).json()["stima"] for p in ({"animazione": "fermo"}, {}, {"angolazioni": 4})]
     assert 100 < s[0] < s[1] < s[2] < 900
+
+
+def test_zampe_rimaste_ferme_riconosciute_e_rifatte(tmp_path, quota):
+    from service.pose_animali import zampe_da_fermo
+    c = Corpo()
+    guide = [manichino("corsa", "sinistra", i, 4, 200, c) for i in range(4)]; rif = manichino("fermo", "sinistra", 0, 1, 200, c)[0]
+    giuste = [g for g, _ in guide]
+    assert zampe_da_fermo(giuste, guide, rif, c) == [] and zampe_da_fermo([rif, giuste[1], giuste[2], rif], guide, rif, c) == [0, 3]
+
+    def ferma(g):
+        o = g.copy(); o.paste(foglio_guida("fermo", "sinistra", [0], 1, VERDE, c, 512), (0, 0))
+        return o
+    f = FornitoreCreature(ferma)
+    i = genera(tmp_path, f).metadati["generazione"]["controlli"]["sinistra"]
+    assert "0" in i["difetti_prima"] and i["rifatti"] == [0] and i["difetti"] == {}
+
+
+def test_la_guida_viene_prima_dell_animale():
+    from service.prompts import prompt_creatura_pose
+    for n in (1, 2, 4):
+        p = prompt_creatura_pose("a brown dog", "cartoon", None, "sinistra", "galoppo", n, "verde", True)
+        assert p.startswith("Image 0 shows") and "image 1 (a brown dog)" in p and "style of image 2" in p

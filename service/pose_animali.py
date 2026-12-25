@@ -230,6 +230,33 @@ def fotogrammi_fermi(frames: list[Image.Image], guide: list[Image.Image], soglia
     return sorted(out)
 
 
+def _profilo_zampe(f: Image.Image, guida: Image.Image, info: dict, unita: int) -> np.ndarray:
+    """Dove stanno le zampe lungo il corpo: quanta figura c'è, colonna per colonna, nel terzo più basso."""
+    a = np.asarray(allinea(f, guida, info, guida.height).getchannel("A")) > 100
+    ys = np.flatnonzero(a.any(1)); h = np.zeros(40)
+    if not len(ys):
+        return h
+    zona = a[:ys[-1] + 1][-max(1, int((ys[-1] - ys[0] + 1) * .36)):]
+    x = ((np.arange(a.shape[1]) - a.shape[1] / 2) / unita + 1.6) / 3.2 * 40
+    np.add.at(h, np.clip(x.astype(int), 0, 39), zona.sum(0))
+    return h / max(1, h.sum())
+
+
+def zampe_da_fermo(frames: list[Image.Image], guide: list[tuple[Image.Image, dict]], rif: Image.Image, corpo: Corpo, unita: int = 200) -> list[int]:
+    """Pose in cui il modello ha ricopiato le zampe dell'animale fermo invece di quelle della guida.
+    Soglie tarate sulla prima prova vera (cane, V.0.7.0): lì le pose sbagliate stavano a 3-3,7 volte, quelle accettabili sotto 2."""
+    fermo = manichino("fermo", "sinistra", 0, 1, unita, corpo)
+    base = _profilo_zampe(rif, *fermo, unita)
+    lontano = lambda a, b: float(np.abs(np.cumsum(a - b)).sum() * .08)
+    out = []
+    for i, (f, g) in enumerate(zip(frames, guide)):
+        p = _profilo_zampe(f, *g, unita)
+        dalla_guida = lontano(p, _profilo_zampe(g[0], *g, unita))
+        if dalla_guida > .20 and dalla_guida > 2.5 * lontano(p, base):
+            out.append(i)
+    return out
+
+
 def allinea(f: Image.Image, guida: Image.Image, info: dict, altezza_guida: int) -> Image.Image:
     """Stessa grandezza del corpo in tutti i fotogrammi, busto sempre al centro della cella, sollevato da terra quando la posa è in volo.
     `altezza_guida` è l'altezza della guida nella scala finale."""
