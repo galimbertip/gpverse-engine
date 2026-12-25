@@ -92,24 +92,41 @@ def specchia_passo(f: Image.Image, tutto: bool) -> Image.Image:
 
 
 # ---- capelli e colori estranei --------------------------------------------------------------
-def _testa_simile(f: Image.Image, rif: Image.Image) -> float:
-    """Somiglianza (0-1) tra la sagoma dei capelli e quella del riferimento, a parità di altezza della figura."""
-    def cima(im):
-        im = ritaglia(im)
-        a = np.array(im.resize((max(1, round(im.width * 480 / im.height)), 480), Image.LANCZOS).getchannel("A")) > 128
-        t = a[:43]
-        xs = np.nonzero(t.any(0))[0]
-        c = int((xs.min() + xs.max()) / 2) if len(xs) else 0
-        t = np.pad(t, ((0, 0), (60, 60)))
-        return t[:, c:c + 120]
-    a, b = cima(f), cima(rif)
-    return float((a & b).sum() / max(1, (a | b).sum()))
+def _increspatura(f: Image.Image) -> float:
+    """Quanto è mosso il contorno dei capelli: circa 0,6 per una testa liscia o rasata, da 1,1 in su per i ricci."""
+    f = ritaglia(f)
+    a = np.array(f.resize((max(1, round(f.width * 900 / f.height)), 900), Image.LANCZOS).getchannel("A")) > 128
+    xs = np.nonzero(a[60])[0]
+    if not len(xs):
+        return 0.0
+    cx, k, raggi = (xs.min() + xs.max()) / 2, np.arange(110), []
+    for g in np.radians(np.linspace(-170, -10, 120)):
+        x, y = np.clip((cx + np.cos(g) * k).astype(int), 0, a.shape[1] - 1), (62 + np.sin(g) * k).astype(int)
+        v = np.flatnonzero(a[y.clip(0), x] & (y >= 0))
+        raggi.append(int(v.max()) if len(v) else 0)
+    r = np.array(raggi, float)
+    return float((r - np.convolve(np.pad(r, 10, mode="edge"), np.ones(21) / 21, "valid"))[8:-8].std())
 
 
-def capelli_diversi(frames: list[Image.Image], rif: Image.Image, scarto: float = 0.012) -> list[int]:
-    """Fotogrammi con una capigliatura meno simile al riferimento degli altri (ricci diventati capelli rasati)."""
-    s = [_testa_simile(f, rif) for f in frames]
-    return [i for i, v in enumerate(s) if v < max(s) - scarto] if len(s) > 1 else []
+def capelli_diversi(frames: list[Image.Image]) -> list[int]:
+    """Fotogrammi con i capelli molto più lisci del resto della riga (ricci diventati capelli rasati)."""
+    v = [_increspatura(f) for f in frames]
+    return [i for i, x in enumerate(v) if max(v) > 0.9 and x < max(v) * 0.65] if len(v) > 1 else []
+
+
+def _barba(f: Image.Image) -> float:
+    """Quota di scuro nella metà bassa del viso."""
+    a = np.array(ritaglia(f)); H = len(a)
+    z = a[int(H * .085):max(int(H * .085) + 1, int(H * .135))]
+    m = z[..., 3] > 128
+    return float(((z[..., :3] @ [0.299, 0.587, 0.114])[m] < 70).mean()) if m.any() else 0.0
+
+
+def altra_persona(nuovo: Image.Image, altri: list[Image.Image]) -> bool:
+    """Un fotogramma rifatto che ha perso (o preso) barba e capigliatura rispetto a quelli buoni della riga."""
+    if not altri:
+        return False
+    return abs(_barba(nuovo) - float(np.median([_barba(f) for f in altri]))) > 0.10 or 0 in capelli_diversi([nuovo, *altri])
 
 
 def colori_estranei(frames: list[Image.Image], minimo: float = 0.006) -> list[int]:

@@ -132,3 +132,38 @@ def test_nuvola_non_tagliata():
     d.polygon([(400, 200), (800, 100), (800, 150)], fill=(255, 140, 145))
     r, come = rendi_ripetibile(c, 128)
     assert come == "specchiato" and not stacco_nel_cielo(r)
+
+
+def test_fondo_magenta_tolto_anche_con_un_riquadro_di_cielo():
+    from service.imaging import scontorna, togli_appesi
+    for riquadro in ((300, 0, 400, 50), (0, 0, 399, 40)):
+        c = Image.new("RGB", (400, 200), (255, 0, 255)); d = ImageDraw.Draw(c)
+        d.rectangle(riquadro, fill=(0, 0, 120)); d.rectangle((0, 150, 399, 199), fill=(0, 180, 0)); d.line((0, 130, 399, 130), fill=(255, 255, 255), width=4)
+        r, come = scontorna(c, chiave=(255, 0, 255))
+        a = np.array(togli_appesi(r))[..., 3]
+        assert come.startswith("chiave") and not a[:125].any() and not a[136:147].any() and (a[155:] == 255).all(), riquadro
+
+
+def test_scena_per_livello():
+    from service.prompts import scena_per_livello
+    s = ora_giusta("stadio di sera", "A packed soccer stadium at sunset, illuminated by bright spotlights, with a lush green grass field")
+    assert "navy" in scena_per_livello(s, "lontano") and "spotlight" not in scena_per_livello(s, "lontano") and "grass field" in scena_per_livello(s, "lontano")
+    assert "navy" not in scena_per_livello(s, "vicino") and "spotlight" in scena_per_livello(s, "medio")
+    assert scena_per_livello("a quiet forest in soft morning haze", "lontano") == "a quiet forest in soft morning haze"
+
+
+def test_barba_e_capelli():
+    from service.ritocchi import altra_persona, capelli_diversi
+
+    def tipo(ricci=True, barba=True):
+        f = figura(); d = ImageDraw.Draw(f)
+        d.ellipse((75, 0, 125, 50), fill=(20, 20, 20, 255))
+        if ricci:
+            for g in np.linspace(np.pi, 2 * np.pi, 12):
+                x, y = 100 + 24 * np.cos(g), 28 + 24 * np.sin(g); d.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(20, 20, 20, 255))
+        d.rectangle((84, 20, 116, 36), fill=(200, 145, 100, 255))
+        d.rectangle((80, 34, 120, 50), fill=(20, 20, 20, 255) if barba else (200, 145, 100, 255))
+        return f
+    assert capelli_diversi([tipo(), tipo(False), tipo()]) == [1] and capelli_diversi([tipo(False)] * 3) == []
+    assert altra_persona(tipo(barba=False), [tipo()] * 3) and altra_persona(tipo(ricci=False), [tipo()] * 3)
+    assert not altra_persona(tipo(), [tipo()] * 3)

@@ -49,8 +49,12 @@ def _scontorno_chiave(img: Image.Image, chiave: tuple[int, int, int], t0: float 
     bordo = np.concatenate([a[:3].reshape(-1, 3), a[-3:].reshape(-1, 3), a[:, :3].reshape(-1, 3), a[:, -3:].reshape(-1, 3)])
     fondo = np.median(bordo, axis=0)
     atteso = np.array(chiave, dtype=np.int16)
-    if np.abs(fondo - atteso).max() > 110:      # il modello ha disegnato un altro fondo: uso il riempimento dal bordo
-        return None
+    if np.abs(fondo - atteso).max() > 110:
+        # il bordo non è del colore chiesto (una striscia di cielo in alto, il prato in basso), ma il fondo può esserci lo stesso
+        simili = np.abs(a - atteso).max(-1) < 70
+        if simili.mean() < 0.15:                # il modello ha disegnato davvero un altro fondo: uso il riempimento dal bordo
+            return None
+        fondo = np.median(a[simili], axis=0)
     d = np.sqrt(((a - fondo) ** 2).sum(-1).astype(np.float32))
     alpha = np.clip((d - t0) / (t1 - t0), 0, 1)
     # quanto un pixel "sa di fondo": per il verde g - max(r, b), per il magenta min(r, b) - g
@@ -231,7 +235,10 @@ def fotogrammi_frontali(frames: list[Image.Image]) -> list[int]:
         return []
     forme = [_forma(f) for f in frames]
     ms = float(np.median([f[0] for f in forme])); ml = float(np.median([f[1] for f in forme]))
-    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.03 and lv > ml * 1.15]
+    # un braccio teso in avanti allarga la sagoma quanto le spalle viste di fronte: decide il viso, che di profilo sta tutto da una parte
+    visi = [abs(direzione_viso(f)) for f in frames]
+    mv = float(np.median(visi))
+    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.03 and lv > ml * 1.15 and not (mv > 0.02 and visi[i] > mv * 0.5)]
 
 
 def fotogrammi_di_profilo(frames: list[Image.Image], rif: Image.Image) -> list[int]:
@@ -522,14 +529,10 @@ def rendi_ripetibile(img: Image.Image, cerca: int, massimo: float = 45, proteggi
         t = ciclo_miglior_taglio(img, cerca)
         if salto_giunzione(t) <= massimo and not stacco_nel_cielo(t):
             return t, "miglior taglio"
+    pali = pali_ai_lati(img) if proteggi_alti else None
+    if pali:
+        return specchia_sui_pali(img, pali), "specchiato"
     x0, x1 = orlo, img.width - orlo
-    if proteggi_alti and len(spicca):       # un palo vicino al lato, specchiato, diventerebbe una coppia: lo specchio passa per il suo centro
-        gruppi = np.split(spicca, np.flatnonzero(np.diff(spicca) > 10) + 1)
-        if len(gruppi) > 1:
-            for g, lato in ((gruppi[0], 0), (gruppi[-1], 1)):
-                if (g[0] if lato == 0 else img.width - 1 - g[-1]) < img.width * 0.18 and len(g) < img.width * 0.2:
-                    c = int(round((g[0] + g[-1]) / 2))
-                    x0, x1 = (c, x1) if lato == 0 else (x0, c + 1)
     a = np.asarray(img.convert("RGBA"))[:, x0:x1]
     return Image.fromarray(np.concatenate([a, a[:, ::-1]], axis=1), "RGBA"), "specchiato"
 
@@ -561,6 +564,35 @@ def prato_pulito(liv: Image.Image, fasce: int = 4) -> Image.Image:
     basse = (sopra[..., 3] > 40).sum(0) < a.shape[0] * 0.05
     sopra[:, basse] = 0
     return Image.fromarray(a, "RGBA")
+
+
+def togli_appesi(liv: Image.Image) -> Image.Image:
+    """Livelli che poggiano in basso: toglie i blocchi attaccati al bordo superiore e separati dal resto (un riquadro di cielo avanzato)."""
+    a = np.array(liv.convert("RGBA"))
+    pieno = a[..., 3] > 40
+    su = np.where(pieno.all(0), len(a), (~pieno).argmax(0))         # per ogni colonna, quanto è lunga la parte piena che parte dall'alto
+    su[su == len(a)] = 0
+    a[np.arange(len(a))[:, None] < (su + 3 * (su > 0))[None, :]] = 0
+    return Image.fromarray(a, "RGBA")
+
+
+def pali_ai_lati(liv: Image.Image, quota: float = 0.18) -> tuple[int, int] | None:
+    """Centri dei due pali (riflettori, torri) vicini ai lati, se ci sono da tutte e due le parti."""
+    alt = (np.asarray(liv.convert("RGBA"))[..., 3] > 40).sum(0)
+    spicca = np.flatnonzero(alt > 1.15 * np.median(alt[alt > 0])) if alt.any() else np.array([], int)
+    if not len(spicca):
+        return None
+    gruppi = np.split(spicca, np.flatnonzero(np.diff(spicca) > 10) + 1)
+    W, (s, d) = liv.width, (gruppi[0], gruppi[-1])
+    if len(gruppi) < 2 or s[0] > W * quota or W - 1 - d[-1] > W * quota or max(len(s), len(d)) > W * 0.2:
+        return None
+    return int(round((s[0] + s[-1]) / 2)), int(round((d[0] + d[-1]) / 2))
+
+
+def specchia_sui_pali(liv: Image.Image, pali: tuple[int, int]) -> Image.Image:
+    """Da un palo all'altro e ritorno: alla ripetizione ogni palo resta uno solo, intero."""
+    a = np.asarray(liv.convert("RGBA"))[:, pali[0]:pali[1] + 1]
+    return Image.fromarray(np.concatenate([a, a[:, ::-1]], axis=1), "RGBA")
 
 
 def altezza_figura(liv: Image.Image, percentile: float = 50) -> int:

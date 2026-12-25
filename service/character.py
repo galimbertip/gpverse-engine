@@ -27,7 +27,7 @@ from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini, stessa_misura
-from .ritocchi import capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
+from .ritocchi import altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, maglia_liscia, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
@@ -230,7 +230,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             if r1 is None and not buoni:
                 info_rif[str(i)] = "lasciato (limite di rifacimenti o quota)"; continue
             nuovo = ritaglia(r1) if r1 is not None else None
-            if nuovo is not None and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
+            if nuovo is not None and not altra_persona(nuovo, [frames[k] for k in buoni]) and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
             elif not buoni:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono da copiare)"
@@ -241,7 +241,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         info_dir = {"fotogrammi_corretti": info_rif}
         if ricavabile:
             frames = [ritaglia(f) for f in frames]
-            frames, passo = passo_frontale(frames, rif_rgba, req.animazione, nome, set(anomali(frames)) | set(capelli_diversi(frames, rif_rgba)))
+            frames, passo = passo_frontale(frames, rif_rgba, req.animazione, nome, set(anomali(frames)) | set(capelli_diversi(frames)))
             info_dir.update(passo)
         if guidata:
             frames = stessa_misura([ritaglia(f) for f in frames], req.animazione, nome)

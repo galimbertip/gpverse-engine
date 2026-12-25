@@ -2,6 +2,14 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.8 — 2026-12-26
+Difetti trovati nella prova con il modello vero della V.0.6.7.
+- sfondi: il fondo da togliere si riconosce anche quando il bordo dell'immagine è occupato da altro (restava una fascia magenta e spariva il prato); via i riquadri di cielo attaccati in alto
+- sfondi: il cielo notturno è chiesto solo al livello lontano, i riflettori solo al medio (niente fasci di luce nel cielo); due riflettori ai lati restano singoli anche con le tribune inclinate
+- personaggi: un braccio teso in avanti non fa più scambiare un profilo per una figura frontale
+- personaggi: un fotogramma rifatto senza barba o con altri capelli viene rifiutato; i capelli rasati si riconoscono dal contorno, non dalla sagoma
+- corsa: braccia piegate chieste in modo esplicito
+
 ## V.0.6.7 — 2026-12-25
 Difetti trovati nella prova con il modello vero della V.0.6.6 (`service/ritocchi.py`, senza neuroni in più).
 - corsa e camminata di fronte e di spalle: la seconda metà del passo è lo specchio della prima e un piede è sempre sollevato; se il personaggio non è simmetrico si specchiano solo le gambe

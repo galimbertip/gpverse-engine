@@ -21,11 +21,11 @@ from PIL import Image
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug
 from .config import CONFIG
-from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, prato_pulito, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, togli_cielo, togli_margini, togli_puntini,
+from .imaging import (altezza_figura, altezza_terreno, alza, anteprima_tile, componi_parallasse, gif_parallasse, palette, pixel_art, prato_pulito, pulisci_orli, rendi_ciclico, rendi_ripetibile, sovrapponi_lati, pali_ai_lati, specchia_sui_pali, togli_appesi, togli_cielo, togli_margini, togli_puntini,
                       ridimensiona_ciclico, scontorna)
 from .models import FileAsset, RichiestaSfondo, RisultatoSfondo
 from .prompts import (CHIAVI, FOLLA, RIFLETTORI_INTERI, SISTEMA_PIANI, _RIFLETTORI, SISTEMA_TRADUZIONE_SCENA, calcio_non_americano, chiave_sfondo, ora_giusta, prompt_livello, prompt_scena, pubblico_richiesto, prompt_tile,
-                      ripiego_traduzione, ruoli_per_livelli, stile_sfondo)
+                      ripiego_traduzione, ruoli_per_livelli, scena_per_livello, stile_sfondo)
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 
 TILE_GEN = 512                     # una sola tessera 512×512: costa il minimo
@@ -152,14 +152,15 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
 
         def ritaglia_livello(im):
             r, met = scontorna(im, chiave=colore)
-            return (pulisci_orli(r, im, colore) if met.startswith("chiave") else r), met
+            return togli_appesi(pulisci_orli(r, im, colore) if met.startswith("chiave") else r), met
         for i, ruolo in enumerate(ruoli):
+            scena_liv = scena_per_livello(scena_en, ruolo)
             cosa = _piano(fornitore, ruolo, scena_en, log)
             if ruolo == "medio" and pubblico_richiesto(req.descrizione):
                 cosa = f"{cosa or 'tiered stands'}, {FOLLA}"      # i piani li decide il modello di testo, che perdeva il pubblico
             if ruolo == "medio" and _RIFLETTORI.search(req.descrizione):
                 cosa = f"{cosa or 'tiered stands'}{RIFLETTORI_INTERI}"
-            p = prompt_livello(scena_en, ruolo, req.stile, req.palette, chiave, stile_ref is not None, cosa)
+            p = prompt_livello(scena_liv, ruolo, req.stile, req.palette, chiave, stile_ref is not None, cosa)
             # i livelli da ritagliare non ricevono il lontano come riferimento: il modello ne ricopia cielo e colline
             refs = refs_stile
             g = fornitore.genera(p, w, h, seed + i, refs or None)
@@ -213,11 +214,15 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
             margini = sovrapposti = 0
             if ruolo == "medio":
                 liv = togli_puntini(liv)
-                liv, sovrapposti = sovrapponi_lati(liv)
-                if not sovrapposti:
+                pali = pali_ai_lati(liv)            # due riflettori ai lati, affiancati o sovrapposti, diventerebbero una coppia
+                if not pali:
+                    liv, sovrapposti = sovrapponi_lati(liv)
+                if not pali and not sovrapposti:
                     liv, margini = togli_margini(liv)
             # punto di ripetizione scelto dove inizio e fine si somigliano: niente sovrapposizioni "fantasma"
-            if sovrapposti:
+            if ruolo == "medio" and pali:
+                liv, ripetizione = specchia_sui_pali(liv, pali), "specchiato sui pali ai lati"
+            elif sovrapposti:
                 ripetizione = f"lati sovrapposti di {sovrapposti} pixel"
             else:
                 liv, ripetizione = rendi_ripetibile(liv, o * 2, proteggi_alti=ruolo == "medio")

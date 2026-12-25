@@ -107,6 +107,9 @@ def prompt_riferimento(descr_en: str, stile: str, palette: list[str] | None, chi
     ] if x)
 
 
+BRACCIA_DI_CORSA = "In every frame both elbows are bent at a right angle and the arms pump: one fist is raised in front of the chest, the other elbow is pulled back; the arms never hang straight down."
+
+
 def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str, animazione: str, fotogrammi: int, con_stile_ref: bool,
                 chiave: str = "verde", guida_frontale: int | None = None, manichini: int | None = None, di_spalle: bool = False) -> str:
     """guida_frontale: indice dell'immagine con la stessa riga vista di fronte (per la riga di spalle:
@@ -128,6 +131,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
         f"Frames are {fasi}.",
         PASSO_VISIBILE if animazione in ("camminata", "corsa") and manichini is None else "",
         guida,
+        BRACCIA_DI_CORSA if animazione == "corsa" else "",
         numero_dietro(descr_en) if di_spalle else "",
         f"Every frame uses the same camera angle: {vista}.",
         "In the art style of image 1." if con_stile_ref else "",
@@ -189,7 +193,20 @@ def ora_giusta(testo_it: str, testo_en: str) -> str:
         return testo_en
     t = re.sub(r"\b(sunset|sundown|dusk|twilight|golden hour|evening)\b", "night", testo_en, flags=re.I)
     t = re.sub(r"\b(?:in|during) the night\b|\bat the night\b", "at night", t, flags=re.I)
-    return t.rstrip(" .") + ", under a dark navy blue night sky" if "night sky" not in t.lower() else t
+    return t.rstrip(" .") + CIELO_NOTTURNO if "night sky" not in t.lower() else t
+
+
+CIELO_NOTTURNO = ", under a dark navy blue night sky"
+_LUCI = re.compile(r",?\s*(?:\b(?:and|with)\s+)?(?:\b(?:brightly\s+)?(?:illuminated|lit(?: up)?|illuminating)\s+(?:by|with)\s+)?(?:\b(?:the|its|its own|bright|powerful|glowing|tall|large|towering|stadium|white)\s+)*"
+                   r"\b(?:flood|spot)?-?lights?\b(?:\s+(?:illuminating|shining|glowing|towering|lighting)\b[^,.]*)?", re.I)
+
+
+def scena_per_livello(scena_en: str, ruolo: str) -> str:
+    """La scena raccontata a ogni livello senza ciò che spetta agli altri: il cielo notturno solo al lontano (negli altri diventa un riquadro
+    blu nel fondo da togliere), i riflettori al livello medio (nel lontano diventano fasci di luce)."""
+    if ruolo != "lontano":
+        return scena_en.replace(CIELO_NOTTURNO, "")
+    return re.sub(r"\s+([,.])", r"\1", _LUCI.sub("", scena_en)).strip(" ,") or scena_en
 
 
 SISTEMA_TRADUZIONE_SCENA = (
@@ -291,7 +308,7 @@ def prompt_livello(scena_en: str, ruolo: str, stile: str, palette: list[str] | N
             "Evenly lit ground: no pools of light, no spotlights, no vignette. Clean, well-kept ground: no poles, no posts, no litter, no shoes, no clothes, no bags, no dropped items, no vehicles, " + _NESSUNO + "."] if x)
     base = f"{NOMI_LIVELLO_EN[ruolo]} layer of a 2D side-scrolling game level: {scena_en}."
     if ruolo == "lontano":
-        corpo = [RUOLI_LIVELLO[ruolo] + ", wide panoramic view filling the whole image, flat even lighting, continues seamlessly to the left and to the right."]
+        corpo = [RUOLI_LIVELLO[ruolo] + ", wide panoramic view filling the whole image, flat even lighting with no light beams, no rays, no lamps and no pools of light, continues seamlessly to the left and to the right."]
     else:
         nome = CHIAVI[chiave][0]
         corpo = [RUOLI_LIVELLO[ruolo] + ", standing on the bottom edge of the image and spread across its whole width, continuing seamlessly to the left and to the right.",
