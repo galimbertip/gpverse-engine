@@ -433,3 +433,74 @@ def prompt_oggetto(descr_en: str, vista: str, stile: str, palette: list[str] | N
         "Image 0 only shows the art style to use: copy its line work, shading and color treatment, not its subject." if con_stile_ref else "",
         stile_oggetto(stile) + ".", palette_testo(palette),
         f"The object itself contains no {nome.split()[-1]}. No people, no hands, no ground, no grass, no shadow, no glow, no other objects, no text, no watermark, no frame."] if x)
+
+
+# ---- creature a quattro zampe -----------------------------------------------------------------
+SISTEMA_TRADUZIONE_CREATURA = (
+    "You turn an animal or creature description written in Italian into a short English visual description for an image generator. "
+    "Start with the animal and its breed or kind. Keep EVERY concrete visual detail: size and build, fur or skin color, markings and where they are, ears, tail, eyes, collar or harness. "
+    "Do not invent new details, no action, no place. Answer with the description only, one line, no quotes, no preface."
+)
+_IT_EN_CREATURE = {
+    "cane": "dog", "cagnolino": "small dog", "cucciolo": "puppy", "pastore tedesco": "german shepherd dog", "bassotto": "dachshund dog", "lupo": "wolf", "gatto": "cat", "cavallo": "horse",
+    "volpe": "fox", "leone": "lion", "tigre": "tiger", "orso": "bear", "pelo": "fur", "corto": "short", "lungo": "long", "marrone": "brown", "nero": "black", "nera": "black",
+    "bianco": "white", "bianca": "white", "bianche": "white", "bianchi": "white", "grigio": "gray", "grigia": "gray", "rosso": "red", "rossa": "red", "blu": "blue", "giallo": "yellow",
+    "collare": "collar", "macchie": "patches", "orecchie": "ears", "coda": "tail", "zampe": "paws", "muso": "muzzle", "occhi": "eyes", "grande": "large", "piccolo": "small", "con": "with", "e": "and",
+}
+
+
+def ripiego_traduzione_creatura(descr: str) -> str:
+    out = descr.lower()
+    for it, en in sorted(_IT_EN_CREATURE.items(), key=lambda kv: -len(kv[0])):
+        out = re.sub(rf"\b{re.escape(it)}\b", en, out)
+    return out
+
+
+QUATTRO_ZAMPE = "The animal is a real four-legged animal walking on all fours, with exactly four legs, one head and one tail; it is not a person and wears no clothes"
+_VISTE_CREATURA = {
+    "sinistra": "strict side profile facing the LEFT edge of the image: nose pointing left, tail on the right, only one eye visible",
+    "fronte": "front view: the animal comes straight toward the viewer, face and chest squarely facing the camera, symmetrical, body hidden behind the chest",
+    "retro": "rear view: the animal goes straight away from the viewer, only its rump, tail, hind legs and the back of its head visible, face not visible",
+}
+_ANDATURE = {
+    "fermo": "standing still on four straight legs",
+    "camminata": "calm walk, each paw lifted in turn",
+    "trotto": "lively trot, one front paw and the opposite hind paw lifted together",
+    "galoppo": "full-speed gallop: body gathered with all four paws tucked under the belly, push from the hind legs, body fully stretched in the air, landing on the front legs",
+}
+
+
+def _stile_creatura(stile: str | None) -> str:
+    return stile_oggetto(stile).replace("game item art", "game creature art")
+
+
+def _sfondo_creatura(chiave: str) -> str:
+    return sfondo(chiave).replace("the character itself", "the animal itself")
+
+
+def prompt_creatura_riferimento(descr_en: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool) -> str:
+    return " ".join(x for x in [
+        "Use only the art style of image 0, not its subject." if con_stile_ref else "",
+        f"Full body game sprite of one animal: {descr_en}.", QUATTRO_ZAMPE + ".",
+        f"Camera angle: {_VISTE_CREATURA['sinistra']}. It stands still on four straight legs, mouth closed, the four legs separated with clear gaps between them, the belly clearly visible above the ground, "
+        "the whole animal from nose to tail tip inside the image with a wide empty margin.",
+        "Short clean fur drawn with smooth simple edges, no loose hairs.",
+        _stile_creatura(stile) + ".", palette_testo(palette) + "." if palette else "", _sfondo_creatura(chiave) + ".",
+    ] if x)
+
+
+def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, vista: str, passo: str, quante: int, chiave: str, con_stile_ref: bool) -> str:
+    """image 0 = l'animale, ultima immagine = le sagome guida, nella stessa disposizione del foglio da disegnare."""
+    guida = f"image {2 if con_stile_ref else 1}"
+    posto = {1: "One single drawing of the animal, centered.", 2: "Exactly 2 separate drawings of the same animal side by side: one on the left, one on the right.",
+             4: "Exactly 4 separate drawings of the same animal in a 2 by 2 grid: two in the top row, two in the bottom row, wide empty space between them, no lines between them."}[quante]
+    return " ".join(x for x in [
+        f"Game sprite sheet. {posto} Camera angle in every drawing: {_VISTE_CREATURA[vista]}.",
+        f"The exact same animal as in image 0 ({descr_en}): identical fur colors and markings in the same places, identical head, ears, tail and proportions, same size in every drawing.",
+        "Use the art style of image 1." if con_stile_ref else "",
+        f"{guida[0].upper() + guida[1:]} is only a pose guide made of plain gray mannequins in the same layout: copy exactly the pose of each one, the position of every single leg, the bend of every joint, the tilt of the body. "
+        "Do not copy its look: no gray body, no round joints, no blank face; every figure is the finished animal of image 0, with its eyes, nose, fur and paws.",
+        QUATTRO_ZAMPE + ".", f"Motion: {_ANDATURE[passo]}.",
+        "The two legs on the far side of the body are the same color, only slightly darker." if vista == "sinistra" else "",
+        _stile_creatura(stile) + ".", palette_testo(palette) + "." if palette else "", _sfondo_creatura(chiave) + ".",
+    ] if x)

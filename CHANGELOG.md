@@ -2,6 +2,14 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.7.0 — 2026-12-26
+- nuovo tool `generate_creature`: animali a quattro zampe fermi (respiro), al passo e in corsa, con 2 o 4 angolazioni e 4 o 8 fotogrammi (API, MCP, CLI)
+- sagome guida a quattro zampe (`pose_animali.py`): passo, trotto e galoppo, con zampe e corpo misurati sul disegno di riferimento
+- pose in griglia da 512 pixel: disegni grandi il doppio allo stesso costo di una riga
+- senza neuroni: verso corretto, stessa grandezza, busto fermo al centro, salti sollevati da terra, destra e metà del trotto frontale specchiate
+- controlli: zampe in più, pose uguali, posa lontana dalla guida, colori diversi dal riferimento; al massimo 2 pose rifatte
+- NON ancora provato con il modello vero
+
 ## V.0.6.8 — 2026-12-26
 Difetti trovati nella prova con il modello vero della V.0.6.7.
 - sfondi: il fondo da togliere si riconosce anche quando il bordo dell'immagine è occupato da altro (restava una fascia magenta e spariva il prato); via i riquadri di cielo attaccati in alto

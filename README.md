@@ -27,7 +27,7 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio (per la quot
 ```json
 { "mcpServers": { "gpverse-graphics": { "command": "python", "args": ["-m", "mcp_server.server"], "cwd": "/percorso/gpverse-engine" } } }
 ```
-Tool: `generate_character`, `generate_background`, `generate_object`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
+Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
 **Collegare un progetto al servizio online** (Claude Code):
 1. una volta sola: `python3 client/salva_chiave.py` chiede la chiave senza mostrarla e la salva in `~/.config/gpverse/chiave` (permessi 600);
@@ -56,6 +56,20 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 | `palette`, `seed`, `riferimento_stile`, `cella` | coerenza tra asset: stessi valori = stessa famiglia grafica |
 
 Costo: stima dal listino Cloudflare (104,20 neuroni per megapixel, minimo 1 megapixel per immagine; 21,48 per megapixel di riferimento).
+
+### generate_creature
+Animali a quattro zampe come foglio sprite animato.
+
+| Parametro | Valori |
+|---|---|
+| `descrizione` | un animale: `cane marrone con muso bianco e collare rosso` |
+| `animazione` | `fermo` (respira), `camminata`, `corsa` (galoppo di lato, trotto di fronte e di spalle) |
+| `angolazioni` | 2 (sinistra/destra) o 4 (fronte/sinistra/destra/retro) |
+| `fotogrammi` | 4 o 8 |
+| `stile`, `palette`, `seed`, `riferimento_stile`, `cella` | come per i personaggi |
+
+Nel JSON `animazione.pixel_per_ciclo` dice di quanto far avanzare l'animale a ogni ciclo, così le zampe non pattinano.
+`python -m service.cli creatura "cane marrone con collare rosso" --animazione corsa`
 
 ### generate_object
 | parametro | valori |

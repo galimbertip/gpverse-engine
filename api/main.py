@@ -14,6 +14,7 @@ import os
 import secrets
 import sys
 from pathlib import Path
+from typing import Literal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -26,9 +27,10 @@ from service import FIRMA, FIRMA_CODIFICATA, NOME, NOVITA, VERSIONE  # noqa: E40
 from service.background import generate_background, stima_neuroni_sfondo  # noqa: E402
 from service.character import generate_character, stima_neuroni  # noqa: E402
 from service.config import CONFIG  # noqa: E402
+from service.creature import generate_creature, stima_neuroni_creatura  # noqa: E402
 from service.consegna import con_dati, zip_lavoro  # noqa: E402
 from service.icone import ICONE  # noqa: E402
-from service.models import (RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo, RisultatoIcona, RisultatoKit,  # noqa: E402
+from service.models import (RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo, RisultatoCreatura, RisultatoIcona, RisultatoKit,  # noqa: E402
                             RisultatoOggetto, RisultatoPersonaggio, RisultatoSfondo)
 from service.oggetti import generate_object, stima_neuroni_oggetto  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
@@ -36,7 +38,7 @@ from service.providers.cloudflare import FornitoreOccupato  # noqa: E402
 from service.ui_kit import generate_icon, generate_ui_kit  # noqa: E402
 
 CONFIG.cartella_output.mkdir(parents=True, exist_ok=True)
-PROTETTI = ("/v1/generate_character", "/v1/generate_background", "/v1/generate_object", "/v1/generate_ui_kit", "/v1/generate_icon", "/v1/lavori", "/mcp")
+PROTETTI = ("/v1/generate_character", "/v1/generate_background", "/v1/generate_object", "/v1/generate_creature", "/v1/generate_ui_kit", "/v1/generate_icon", "/v1/lavori", "/mcp")
 
 # MCP in modalità senza sessioni: adatta a un server gratuito che si spegne e si riaccende
 _app_mcp = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True, host="0.0.0.0")
@@ -149,6 +151,28 @@ async def api_generate_object(req: RichiestaOggetto, file_inclusi: bool = True):
 @app.get("/v1/stima_oggetto", summary="Neuroni stimati per un oggetto")
 def stima_oggetto(descrizione: str = "pallone", formato: str = "auto", varianti: int = 1):
     return {"stima": stima_neuroni_oggetto(RichiestaOggetto(descrizione=descrizione, formato=formato, varianti=varianti))}
+
+
+@app.post("/v1/generate_creature", response_model=RisultatoCreatura, summary="Genera un animale a quattro zampe animato (foglio sprite + JSON + anteprime)",
+          responses={401: {"description": "Chiave di accesso mancante o errata"}, 429: {"description": "Quota gratuita esaurita: il servizio si ferma"},
+                     402: {"description": "Il modello richiederebbe un piano a pagamento"}, 502: {"description": "Il modello non ha disegnato l'animale"}})
+async def api_generate_creature(req: RichiestaCreatura, file_inclusi: bool = True):
+    try:
+        r = await run_in_threadpool(generate_creature, req)
+    except QuotaEsaurita as e:
+        raise HTTPException(429, str(e))
+    except PianoNonGratuito as e:
+        raise HTTPException(402, str(e))
+    except FornitoreOccupato:
+        raise
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    return con_dati(r) if file_inclusi else r
+
+
+@app.get("/v1/stima_creatura", summary="Neuroni stimati per una creatura")
+def stima_creatura(animazione: Literal["fermo", "camminata", "corsa"] = "corsa", angolazioni: Literal["2", "4"] = "2", fotogrammi: Literal["4", "8"] = "4"):
+    return {"stima": stima_neuroni_creatura(RichiestaCreatura(descrizione="stima", animazione=animazione, angolazioni=int(angolazioni), fotogrammi=int(fotogrammi)))}
 
 
 @app.post("/v1/generate_ui_kit", response_model=RisultatoKit, summary="Genera un kit di interfaccia: HTML, CSS, componenti SVG/PNG e icone (zero neuroni)",

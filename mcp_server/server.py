@@ -23,9 +23,10 @@ from mcp.server.mcpserver.utilities.types import Image as ImmagineMCP  # noqa: E
 from service import NOME, NOVITA, VERSIONE  # noqa: E402
 from service.character import generate_character as _genera_personaggio, stima_neuroni  # noqa: E402
 from service.background import generate_background as _genera_sfondo  # noqa: E402
+from service.creature import generate_creature as _genera_creatura  # noqa: E402
 from service.icone import ICONE  # noqa: E402
 from service.oggetti import generate_object as _genera_oggetto  # noqa: E402
-from service.models import RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
+from service.models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 from service.ui_kit import generate_icon as _genera_icona, generate_ui_kit as _genera_kit  # noqa: E402
 
@@ -128,6 +129,39 @@ def generate_background(
 
 
 @mcp.tool(description=(
+    "Genera un animale a quattro zampe (cane, lupo, gatto, cavallo…) come foglio sprite animato, con un modello di immagini vero. "
+    "Restituisce il foglio PNG (righe = angolazioni, colonne = fotogrammi), l'anteprima e il JSON con celle, ancora, fps e pixel_per_ciclo "
+    "(di quanto far avanzare l'animale perché le zampe non pattinino). Per le persone usa generate_character."
+))
+def generate_creature(
+    descrizione: str,
+    animazione: str = "corsa",
+    angolazioni: int = 2,
+    fotogrammi: int = 4,
+    stile: str = "cartoon",
+    palette: list[str] | None = None,
+    seed: int | None = None,
+    riferimento_stile: str | None = None,
+    cella: int = 256,
+) -> list:
+    """descrizione: es. 'cane marrone con muso bianco e collare rosso'. animazione: fermo | camminata | corsa. angolazioni: 2 (sinistra/destra) o 4.
+    fotogrammi: 4 o 8. stile, palette, seed, riferimento_stile: come per i personaggi. cella: lato in px."""
+    try:
+        r = _genera_creatura(RichiestaCreatura(descrizione=descrizione, animazione=animazione, angolazioni=angolazioni, fotogrammi=fotogrammi, stile=stile,
+                                               palette=palette, seed=seed, riferimento_stile=riferimento_stile, cella=cella))
+    except (QuotaEsaurita, PianoNonGratuito) as e:
+        return [f"STOP — {e}"]
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    riassunto = {"id": r.id, "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None,
+                 "nota_zip": "Lo ZIP resta scaricabile solo finché il server è acceso; serve la stessa chiave di accesso.",
+                 "percorsi_sul_server": {k: v.percorso for k, v in r.file.items()},
+                 "neuroni_usati": r.metadati["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"], "metadati": r.metadati}
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1), ImmagineMCP(path=r.file["sprite_sheet"].percorso), ImmagineMCP(path=r.file["anteprima"].percorso)]
+
+
+@mcp.tool(description=(
     "Genera un oggetto di gioco (pallone, porta, trofeo, accessori) da una descrizione, con un modello di immagini vero e sfondo trasparente. "
     "Un solo oggetto per chiamata. Restituisce lo sprite PNG alla misura chiesta con il punto d'appoggio nel JSON, l'oggetto a piena risoluzione e, "
     "con rotazione=8/12/16, il foglio sprite di un giro completo per gli oggetti che rotolano. Usa lo stesso stile di personaggi e sfondi. "
@@ -224,7 +258,7 @@ def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
 
 @mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
 def service_info() -> dict:
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_object", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
 
 
 def main() -> None:

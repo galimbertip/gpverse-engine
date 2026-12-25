@@ -110,6 +110,31 @@ class RisultatoOggetto(BaseModel):
     quota: dict
 
 
+class RichiestaCreatura(BaseModel):
+    descrizione: str = Field(..., min_length=3, max_length=1000, description="Un animale a quattro zampe, in italiano o inglese, es. 'cane marrone con muso bianco e collare rosso'")
+    animazione: Literal["fermo", "camminata", "corsa"] = Field("corsa", description="fermo (respira), camminata o corsa (galoppo di profilo, trotto di fronte e di spalle)")
+    angolazioni: Literal[2, 4] = Field(2, description="2 sinistra/destra (il più economico, per giochi visti di lato), 4 fronte/sinistra/destra/retro")
+    fotogrammi: Literal[4, 8] = Field(4, description="Fotogrammi per ogni angolazione; 8 è più fluido e costa di più")
+    stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi, per una grafica coerente")
+    palette: Optional[list[str]] = Field(None, description="Colori esadecimali da rispettare")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 1)
+    riferimento_stile: Optional[str] = Field(None, description="Immagine di stile (es. il riferimento di un personaggio): percorso, URL https o data URL")
+    cella: int = Field(256, ge=32, le=512, description="Lato in pixel di ogni cella del foglio sprite")
+
+    @field_validator("palette")
+    @classmethod
+    def _hex(cls, v):
+        return RichiestaPersonaggio._hex(v)
+
+
+class RisultatoCreatura(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="sprite_sheet, riferimento, anteprima, anteprima_gif, json")
+    metadati: dict
+    quota: dict
+
+
 def _esadecimale(c: str) -> str:
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", c):
         raise ValueError(f"colore non valido: {c} (usa #rrggbb)")

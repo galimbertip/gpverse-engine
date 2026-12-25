@@ -1,0 +1,268 @@
+"""generate_creature: un animale a quattro zampe (cane, lupo, cavallo, gatto…) come foglio sprite animato.
+
+ 1. riferimento dell'animale fermo, di profilo verso sinistra; da qui si misurano zampe e corpo
+ 2. per ogni vista, le pose in griglia: il modello copia le sagome guida (pose_animali) con quelle proporzioni
+ 3. senza spendere neuroni: scontorno, verso giusto, stessa grandezza, busto fermo al centro, salti sollevati da terra,
+    destra specchiata dalla sinistra, seconda metà del trotto frontale specchiata, animale fermo che respira
+"""
+from __future__ import annotations
+
+import json
+import random
+import time
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageOps
+
+from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
+from .character import _carica_immagine, _salva, _slug, _su_fondo
+from .config import CONFIG
+from .imaging import _tieni_figura_principale, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna
+from .models import FileAsset, RichiestaCreatura, RisultatoCreatura
+from .pose_animali import (allinea, andatura, foglio_guida, fotogrammi_fermi, griglia, guarda_a_destra, manichino, misura_corpo, respiro, somiglianza, troppe_zampe)
+from .prompts import (CHIAVI, SISTEMA_TRADUZIONE_CREATURA, prompt_creatura_pose, prompt_creatura_riferimento, ripiego_traduzione_creatura, scegli_chiave, stile_oggetto)
+from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
+from .ritocchi import colori_estranei
+
+RIF_W, RIF_H = 1024, 768
+CELLA = 512
+MAX_RIFACIMENTI = 2
+FPS = {"fermo": 5, "camminata": 7, "corsa": 11}
+VISTE_CREATURA = {2: [("sinistra", None), ("destra", "sinistra")], 4: [("fronte", None), ("sinistra", None), ("destra", "sinistra"), ("retro", None)]}
+SOMIGLIANZA_MINIMA = 0.38           # sotto, la posa disegnata non ha niente a che fare con quella chiesta
+
+
+def _da_disegnare(animazione: str, vista: str, n: int) -> list[int]:
+    if animazione == "fermo":
+        return [0]
+    return list(range(n // 2)) if vista in ("fronte", "retro") else list(range(n))      # l'altra metà si ottiene con lo specchio
+
+
+def _gruppi(indici: list[int]) -> list[list[int]]:
+    return [indici[i:i + 4] for i in range(0, len(indici), 4)]
+
+
+def stima_neuroni_creatura(r: RichiestaCreatura) -> float:
+    stile = [(500, 500)] if r.riferimento_stile else []
+    tot = costo_testo(len(SISTEMA_TRADUZIONE_CREATURA) + len(r.descrizione), 150) + costo_klein4b(RIF_W, RIF_H, stile)
+    for v, specchio in VISTE_CREATURA[r.angolazioni]:
+        if specchio or (r.animazione == "fermo" and v == "sinistra"):
+            continue
+        for g in _gruppi(_da_disegnare(r.animazione, v, r.fotogrammi)):
+            c, h = griglia(len(g))
+            tot += costo_klein4b(c * CELLA, h * CELLA, [(500, 375), (500, 500)] + stile)
+    if r.animazione != "fermo":
+        tot += costo_klein4b(CELLA, CELLA, [(500, 375), (500, 500)])      # margine: una posa rifatta
+    return round(tot, 1)
+
+
+def _traduci(fornitore, testo: str, log: list) -> str:
+    try:
+        t = fornitore.testo(SISTEMA_TRADUZIONE_CREATURA, testo, 150)
+        t = t.splitlines()[0].strip().strip('"').rstrip(".") if t else ""
+        if len(t) < 3:
+            raise ValueError("traduzione vuota")
+        log.append("descrizione tradotta dal modello di testo")
+        return t
+    except QuotaEsaurita:
+        raise
+    except Exception as e:
+        log.append(f"traduzione di ripiego ({type(e).__name__})")
+        return ripiego_traduzione_creatura(testo)
+
+
+def separa_griglia(rgba: Image.Image, n: int) -> list[Image.Image]:
+    """Le figure di una griglia, tagliate dove c'è meno disegno vicino alla metà."""
+    col, rig = griglia(n)
+    a = np.asarray(rgba.getchannel("A")) > 40
+
+    def tagli(prof: np.ndarray, k: int) -> list[int]:
+        """Il punto più vuoto nella fascia centrale; a parità, quello più vicino alla metà."""
+        if k == 1:
+            return [0, len(prof)]
+        m, r = len(prof) // 2, len(prof) // 7
+        return [0, m - r + int(np.argmin(prof[m - r:m + r] + np.abs(np.arange(-r, r)) * 1e-3)), len(prof)]
+    ys = tagli(a.sum(1), rig)
+    out = []
+    for r in range(rig):
+        fascia = rgba.crop((0, ys[r], rgba.width, ys[r + 1]))
+        xs = tagli(a[ys[r]:ys[r + 1]].sum(0), col)
+        out += [ritaglia(_tieni_figura_principale(fascia.crop((xs[c], 0, xs[c + 1], fascia.height)))) for c in range(col)]
+    return out[:n]
+
+
+def _colore_medio(f: Image.Image) -> np.ndarray:
+    a = np.asarray(f.convert("RGBA")); m = a[..., 3] > 150
+    return a[..., :3][m].mean(0) if m.any() else np.zeros(3)
+
+
+def _vuota(f: Image.Image, area_cella: float) -> bool:
+    return (np.asarray(f.getchannel("A")) > 100).sum() < area_cella * .025
+
+
+def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], rif: Image.Image, vista: str, area_cella: float = CELLA * CELLA) -> dict[int, list[str]]:
+    d: dict[int, list[str]] = {}
+    fermi, estranei = fotogrammi_fermi(frames, guide), colori_estranei(frames)
+    base = _colore_medio(rif)
+    for i, (f, g) in enumerate(zip(frames, guide)):
+        x = []
+        if _vuota(f, area_cella):
+            x.append("figura assente")
+        else:
+            if vista == "sinistra" and troppe_zampe(f):
+                x.append("troppe zampe")
+            if somiglianza(f, g) < SOMIGLIANZA_MINIMA:
+                x.append("posa diversa dalla guida")
+            if vista == "sinistra" and np.abs(_colore_medio(f) - base).max() > 45:
+                x.append("colori diversi dal riferimento")
+            if i in fermi:
+                x.append("posa uguale a un'altra")
+            if i in estranei:
+                x.append("macchia di colore estraneo")
+        if x:
+            d[i] = x
+    return d
+
+
+def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | None = None) -> RisultatoCreatura:
+    if fornitore is None:
+        from .providers import CloudflareWorkersAI
+        fornitore = CloudflareWorkersAI()
+    t0 = time.time()
+    seed = req.seed if req.seed is not None else random.randint(1, 2**31 - 2)
+    stima = stima_neuroni_creatura(req)
+    st = REGISTRO.stato()
+    if st["neuroni_rimasti"] < stima:
+        raise QuotaEsaurita(f"Questa creatura richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f}. "
+                            f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}) o chiedi 2 angolazioni e 4 fotogrammi.")
+    job = f"{datetime.now():%Y%m%d-%H%M%S}_creatura_{_slug(req.descrizione, 24)}_{seed}"
+    out = (cartella or CONFIG.cartella_output) / job
+    grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
+    neuroni, log = 0.0, []
+
+    # 1. riferimento
+    descr_en = _traduci(fornitore, req.descrizione, log)
+    chiave = scegli_chiave(req.descrizione, descr_en); colore = CHIAVI[chiave][1]
+    stile_ref = _carica_immagine(req.riferimento_stile) if req.riferimento_stile else None
+    p_rif = prompt_creatura_riferimento(descr_en, req.stile, req.palette, chiave, stile_ref is not None)
+    g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
+    neuroni += g.neuroni
+    g.immagine.save(grezzi / "riferimento.jpg", quality=92)
+    rif, metodo = scontorna(g.immagine, chiave=colore)
+    rif = ritaglia(rif)
+    if _vuota(rif, CELLA * CELLA):
+        raise RuntimeError("Il modello non ha disegnato l'animale: riprova con un altro seed o una descrizione più semplice.")
+    fermo, _ = manichino("fermo", "sinistra", 0, 1)
+    rif_girato = guarda_a_destra(rif, fermo)
+    if rif_girato:
+        rif = ImageOps.mirror(rif)
+    corpo = misura_corpo(rif)
+
+    # 2. pose
+    n = req.fotogrammi
+    UNITA = 200
+    righe, controlli, prompts = {}, {}, {}
+    rifatti, finita = 0, False
+    refs = [_su_fondo(rif, colore)] + ([stile_ref] if stile_ref is not None else [])
+    for vista, specchio in VISTE_CREATURA[req.angolazioni]:
+        if specchio:
+            continue
+        indici = _da_disegnare(req.animazione, vista, n)
+        guide, infos = zip(*(manichino(req.animazione, vista, i, n, UNITA, corpo) for i in indici))
+        info: dict = {"andatura": andatura(req.animazione, vista)}
+        if req.animazione == "fermo" and vista == "sinistra":
+            frames = [rif]; info["disegno"] = "riferimento"
+        else:
+            frames = []
+            for k, gr in enumerate(_gruppi(indici)):
+                guida = foglio_guida(req.animazione, vista, gr, n, colore, corpo, CELLA)
+                guida.save(grezzi / f"guida_{vista}_{k}.png")
+                p = prompts[vista] = prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], len(gr), chiave, stile_ref is not None)
+                r = fornitore.genera(p, guida.width, guida.height, seed + 1 + k, [*refs, guida])
+                neuroni += r.neuroni
+                r.immagine.save(grezzi / f"pose_{vista}_{k}.jpg", quality=92)
+                frames += separa_griglia(scontorna(r.immagine, chiave=colore)[0], len(gr))
+            if vista == "sinistra":
+                girati = [i for i, f in enumerate(frames) if guarda_a_destra(f, guide[i])]
+                frames = [ImageOps.mirror(f) if i in girati else f for i, f in enumerate(frames)]
+                info["specchiati"] = girati
+            # 3. le pose sbagliate si rifanno da sole, al massimo due per lavoro; se non migliorano resta il disegno di prima
+            difetti = difetti_pose(frames, guide, rif, vista)
+            info["difetti_prima"] = {str(i): x for i, x in difetti.items()}
+            for i in sorted(difetti, key=lambda j: -len(difetti[j])):
+                if finita or rifatti >= MAX_RIFACIMENTI:
+                    break
+                rifatti += 1
+                guida = foglio_guida(req.animazione, vista, [indici[i]], n, colore, corpo, CELLA)
+                try:
+                    r = fornitore.genera(prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], 1, chiave, stile_ref is not None),
+                                         CELLA, CELLA, seed + 100 + i, [*refs, guida])
+                except QuotaEsaurita:
+                    finita = True; log.append("controllo interrotto: quota gratuita finita"); break
+                except Exception as e:
+                    log.append(f"posa {i} non rifatta ({type(e).__name__})"); continue
+                neuroni += r.neuroni
+                r.immagine.save(grezzi / f"rifatta_{vista}_{i}.jpg", quality=92)
+                f = ritaglia(scontorna(r.immagine, chiave=colore)[0])
+                if vista == "sinistra" and guarda_a_destra(f, guide[i]):
+                    f = ImageOps.mirror(f)
+                prova = frames[:i] + [f] + frames[i + 1:]
+                dopo = difetti_pose(prova, guide, rif, vista)
+                if len(dopo.get(i, [])) < len(difetti[i]):
+                    frames = prova; info.setdefault("rifatti", []).append(i)
+            finali = difetti_pose(frames, guide, rif, vista)
+            info["difetti"] = {str(i): x for i, x in finali.items()}
+            if len([1 for x in finali.values() if "figura assente" in x]) == len(frames):
+                raise RuntimeError(f"Il modello non ha disegnato le pose ({vista}): riprova con un altro seed.")
+            for i, x in finali.items():                 # una casella vuota non può restare nel foglio
+                if "figura assente" in x:
+                    j = min((k for k in range(len(frames)) if "figura assente" not in finali.get(k, [])), key=lambda k: abs(k - i))
+                    frames[i] = frames[j]; log.append(f"{vista}: posa {i} mancante, usata la {j}")
+        info["somiglianza_con_la_guida"] = [round(somiglianza(f, q), 2) for f, q in zip(frames, guide)]
+        frames = [allinea(f, q, t, q.height) for f, q, t in zip(frames, guide, infos)]
+        if req.animazione == "fermo":
+            frames = respiro(frames[0], n)
+        elif vista in ("fronte", "retro"):
+            frames += [ImageOps.mirror(f) for f in frames]; info["seconda_meta"] = "specchiata"
+        righe[vista] = frames; controlli[vista] = info
+    for vista, specchio in VISTE_CREATURA[req.angolazioni]:
+        if specchio:
+            righe[vista] = [ImageOps.mirror(f) for f in righe[specchio]]
+    ordine = [v for v, _ in VISTE_CREATURA[req.angolazioni]]
+
+    # 4. foglio e file
+    cella = (req.cella, req.cella)
+    foglio, inf = componi_foglio([righe[v] for v in ordine], cella)
+    if req.stile.strip().lower() == "pixel":
+        foglio = pixel_art(foglio, foglio.height, req.palette)
+    fps = FPS[req.animazione]
+    files = {"sprite_sheet": _salva(foglio, out / "sprite_sheet.png"), "riferimento": _salva(rif, out / "riferimento.png"),
+             "anteprima": _salva(anteprima(rif, foglio, f"{NOME} {VERSIONE} · seed {seed}"), out / "anteprima.png")}
+    gif = gif_animata(foglio, cella, n, len(ordine), fps, scala=2 if req.cella <= 96 else 1)
+    gp = out / "anteprima.gif"
+    gif[0].save(gp, save_all=True, append_images=gif[1:], duration=int(1000 / fps), loop=0, disposal=2)
+    files["anteprima_gif"] = FileAsset(percorso=str(gp), url=f"/output/{job}/anteprima.gif", larghezza=gif[0].width, altezza=gif[0].height, byte=gp.stat().st_size, tipo="image/gif")
+    # quanto avanza in un ciclo: con questo valore le zampe non pattinano sul terreno
+    passo = {"fermo": 0, "camminata": 1.15, "corsa": 3.0}[req.animazione] * UNITA * inf["scala"]
+    meta = {
+        "servizio": NOME, "versione": VERSIONE, "firma": FIRMA, "firma_codificata": FIRMA_CODIFICATA,
+        "tipo": "creatura", "id": job, "creato": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "descrizione": req.descrizione, "descrizione_modello": descr_en, "stile": req.stile, "stile_prompt": stile_oggetto(req.stile),
+        "palette_richiesta": req.palette, "palette": palette(rif, 8), "seed": seed, "riferimento_stile": bool(req.riferimento_stile),
+        "foglio": {"larghezza": foglio.width, "altezza": foglio.height, "cella": {"w": cella[0], "h": cella[1]}, "colonne": n, "righe": len(ordine),
+                   "ancora": inf["ancora"], "scala": inf["scala"]},
+        "animazione": {"nome": req.animazione, "fotogrammi": n, "fps": fps, "ciclo": True, "pixel_per_ciclo": round(passo)},
+        "angolazioni": [{"nome": v, "riga": i, "specchiata_da": s} for i, (v, s) in enumerate(VISTE_CREATURA[req.angolazioni])],
+        "fotogrammi": [{"angolazione": v, "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r, v in enumerate(ordine) for f in range(n)],
+        "uso": "L'ancora è il punto a terra sotto il centro del corpo. Fai avanzare l'animale di `animazione.pixel_per_ciclo` pixel per ogni ciclo di fotogrammi.",
+        "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": g.modello, "prompt_riferimento": p_rif, "prompt_pose": prompts, "scontorno": metodo, "fondo": chiave,
+                        "riferimento_specchiato": rif_girato, "proporzioni": {"zampa": corpo.zampa, "torace": corpo.torace}, "controlli": controlli,
+                        "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
+    }
+    jp = out / "sprite_sheet.json"
+    jp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+    files["json"] = FileAsset(percorso=str(jp), url=f"/output/{job}/sprite_sheet.json", larghezza=0, altezza=0, byte=jp.stat().st_size, tipo="application/json")
+    (out / "ricetta.json").write_text(json.dumps({"tool": "generate_creature", **req.model_dump(), "seed": seed}, indent=1, ensure_ascii=False), encoding="utf-8")
+    return RisultatoCreatura(id=job, file=files, metadati=meta, quota=REGISTRO.stato())

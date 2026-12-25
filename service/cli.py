@@ -1,6 +1,7 @@
 """CLI:  python -m service.cli personaggio "descrizione" [--stile cartoon] [--angolazioni 4] [--fotogrammi 4]
                                           [--animazione camminata] [--seed 7] [--palette "#141414,#f4f4f4"]
        python -m service.cli oggetto "pallone da calcio bianco e nero" [--vista frontale] [--formato auto] [--rotazione 12] [--varianti 1] [--lato 256]
+       python -m service.cli creatura "cane marrone con collare rosso" [--animazione corsa] [--angolazioni 2] [--fotogrammi 4] [--cella 256]
        python -m service.cli kit "gioco di calcio allegro" [--stile cartoon] [--palette "#1fa34a,#ffc93c"] [--modo scuro] [--icone cuore,moneta]
        python -m service.cli icona cuore [--stile pixel] [--colore "#e23b4a"] [--lato 64]
        python -m service.cli quota"""
@@ -12,7 +13,8 @@ import sys
 
 from . import NOME, VERSIONE
 from .character import generate_character
-from .models import RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio
+from .creature import generate_creature
+from .models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio
 from .oggetti import generate_object
 from .quota import REGISTRO, PianoNonGratuito, QuotaEsaurita
 from .ui_kit import generate_icon, generate_ui_kit
@@ -31,6 +33,10 @@ def main(argv=None) -> int:
     o.add_argument("--formato", default="auto", choices=["auto", "quadrato", "largo", "alto"]); o.add_argument("--varianti", type=int, default=1)
     o.add_argument("--rotazione", type=int, default=1, choices=[1, 8, 12, 16]); o.add_argument("--lato", type=int, default=256)
     o.add_argument("--seed", type=int); o.add_argument("--palette"); o.add_argument("--riferimento-stile")
+    q = sub.add_parser("creatura", help="generate_creature")
+    q.add_argument("descrizione"); q.add_argument("--stile", default="cartoon"); q.add_argument("--animazione", default="corsa", choices=["fermo", "camminata", "corsa"])
+    q.add_argument("--angolazioni", type=int, default=2, choices=[2, 4]); q.add_argument("--fotogrammi", type=int, default=4, choices=[4, 8]); q.add_argument("--cella", type=int, default=256)
+    q.add_argument("--seed", type=int); q.add_argument("--palette"); q.add_argument("--riferimento-stile")
     k = sub.add_parser("kit", help="generate_ui_kit (zero neuroni)")
     k.add_argument("descrizione"); k.add_argument("--stile", default="cartoon"); k.add_argument("--palette"); k.add_argument("--icone"); k.add_argument("--seed", type=int)
     k.add_argument("--modo", default="auto", choices=["auto", "chiaro", "scuro"])
@@ -51,10 +57,14 @@ def main(argv=None) -> int:
             print(f"ERRORE — {e}", file=sys.stderr); return 2
         print(json.dumps({n: f.percorso for n, f in r.file.items()}, indent=1, ensure_ascii=False))
         return 0
-    if a.cmd == "oggetto":
+    if a.cmd in ("oggetto", "creatura"):
         try:
-            r = generate_object(RichiestaOggetto(descrizione=a.descrizione, stile=a.stile, vista=a.vista, formato=a.formato, varianti=a.varianti, rotazione=a.rotazione,
-                                                 lato=a.lato, seed=a.seed, palette=a.palette.split(",") if a.palette else None, riferimento_stile=a.riferimento_stile))
+            if a.cmd == "creatura":
+                r = generate_creature(RichiestaCreatura(descrizione=a.descrizione, stile=a.stile, animazione=a.animazione, angolazioni=a.angolazioni, fotogrammi=a.fotogrammi, cella=a.cella,
+                                                        seed=a.seed, palette=a.palette.split(",") if a.palette else None, riferimento_stile=a.riferimento_stile))
+            else:
+                r = generate_object(RichiestaOggetto(descrizione=a.descrizione, stile=a.stile, vista=a.vista, formato=a.formato, varianti=a.varianti, rotazione=a.rotazione,
+                                                     lato=a.lato, seed=a.seed, palette=a.palette.split(",") if a.palette else None, riferimento_stile=a.riferimento_stile))
         except (QuotaEsaurita, PianoNonGratuito) as e:
             print(f"STOP — {e}", file=sys.stderr); return 2
         except (RuntimeError, ValueError) as e:
