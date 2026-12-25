@@ -55,7 +55,7 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 | `animazione` | `fermo` · `camminata` · `corsa` · `salto` · `attacco` · `tiro` · `esultanza` |
 | `palette`, `seed`, `riferimento_stile`, `cella` | coerenza tra asset: stessi valori = stessa famiglia grafica |
 
-Costo: stima teorica dal listino Cloudflare (neuroni per tessera 512×512), **non ancora verificata**: si misura con la prova minima.
+Costo: stima dal listino Cloudflare (104,20 neuroni per megapixel, minimo 1 megapixel per immagine; 21,48 per megapixel di riferimento).
 
 ### generate_object
 | parametro | valori |

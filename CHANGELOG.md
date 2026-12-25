@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.6.6 — 2026-12-25
+- Cloudflare usa il codice 429 sia per la quota finita (3036) sia per i server pieni (3040): solo il primo ferma il servizio; nel secondo caso riprova dopo 3, 8 e 20 secondi e poi risponde 503
+- `quota_status` riporta l'ultimo rifiuto con le parole di Cloudflare (`ultimo_rifiuto`)
+- stima dei neuroni secondo il listino: 104,20 per megapixel con minimo di 1 megapixel per immagine, 21,48 per megapixel di riferimento (sostituisce il fattore 2,3 misurato a occhio)
+
 ## V.0.6.5 — 2026-12-25
 - quota: dopo un rifiuto di Cloudflare il servizio si ferma 20 minuti e poi riprova (prima restava bloccato fino al giorno dopo, anche se la quota si era azzerata pochi minuti più tardi)
 - `quota_status` indica da che ora si può riprovare

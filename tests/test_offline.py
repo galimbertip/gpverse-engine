@@ -136,6 +136,65 @@ def test_errori_cloudflare(tmp_path, status, body, errore):
         assert reg.stato()["bloccato_da_cloudflare"]
 
 
+def _fornitore(tmp_path, risposte):
+    import base64, io
+    from service.config import Config
+    from service.providers.cloudflare import CloudflareWorkersAI
+    buf = io.BytesIO(); Image.new("RGB", (64, 64), "white").save(buf, "JPEG")
+    buona = (200, {"success": True, "result": {"image": base64.b64encode(buf.getvalue()).decode()}})
+    coda, viste = [buona if x == "ok" else x for x in risposte], []
+
+    def rispondi(req):
+        viste.append(req)
+        stato, corpo = coda[min(len(viste), len(coda)) - 1]
+        return httpx.Response(stato, json=corpo)
+    p = CloudflareWorkersAI(Config(cf_account_id="x", cf_api_token="y"), Registro(tmp_path / "q.json", tetto=9000))
+    p.http = httpx.Client(transport=httpx.MockTransport(rispondi))
+    return p, viste
+
+
+PIENO = (429, {"success": False, "errors": [{"code": 3040, "message": "Capacity temporarily exceeded, please try again."}]})
+
+
+def test_server_pieni_non_sono_quota_finita(tmp_path, monkeypatch):
+    from service.providers import cloudflare
+    pause = []
+    monkeypatch.setattr(cloudflare.time, "sleep", pause.append)
+    p, viste = _fornitore(tmp_path, [PIENO, PIENO, "ok"])
+    p.genera("prova", 512, 512, 1)
+    st = p.reg.stato()
+    assert len(viste) == 3 and pause == [3, 8] and st["chiamate"] == 1 and not st["bloccato_da_cloudflare"]
+
+    p, viste = _fornitore(tmp_path, [PIENO])
+    with pytest.raises(cloudflare.FornitoreOccupato, match="3040"):
+        p.genera("prova", 512, 512, 1)
+    assert len(viste) == 4 and not p.reg.stato()["bloccato_da_cloudflare"]
+
+
+def test_quota_finita_non_riprova_e_riporta_il_motivo(tmp_path):
+    p, viste = _fornitore(tmp_path, [(429, {"errors": [{"code": 3036, "message": "You have used up your daily free allocation of 10,000 neurons"}]})])
+    with pytest.raises(QuotaEsaurita):
+        p.genera("prova", 512, 512, 1)
+    assert len(viste) == 1 and "3036" in p.reg.stato()["ultimo_rifiuto"]
+
+
+def test_rest_occupato_risponde_503(monkeypatch):
+    from fastapi.testclient import TestClient
+    from api import main
+    from service.providers.cloudflare import FornitoreOccupato
+
+    def occupato(_):
+        raise FornitoreOccupato("occupato")
+    monkeypatch.setenv("GPVERSE_CHIAVE", "prova"); monkeypatch.setattr(main, "generate_background", occupato)
+    r = TestClient(main.app).post("/v1/generate_background", json={"descrizione": "stadio di calcio"}, headers={"Authorization": "Bearer prova"})
+    assert r.status_code == 503 and r.json()["detail"] == "occupato"
+
+
+def test_costo_secondo_il_listino():
+    assert costo_klein4b(512, 512) == costo_klein4b(1024, 1024) == pytest.approx(104.20)
+    assert costo_klein4b(1536, 1024, [(512, 512)]) == pytest.approx(104.20 * 1.5 + 21.48 / 4)
+
+
 def test_richiesta_multipart_flux2(tmp_path):
     from service.config import Config
     from service.providers.cloudflare import CloudflareWorkersAI

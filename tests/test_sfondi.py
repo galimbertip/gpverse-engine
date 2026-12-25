@@ -82,7 +82,7 @@ def test_scena_e_stima(tmp_path, reg):
     req = RichiestaSfondo(descrizione="spogliatoio", tipo="scena", larghezza=1024, altezza=576)
     res = generate_background(req, fornitore=f, cartella=tmp_path)
     assert Image.open(res.file["scena"].percorso).size == (1024, 576)
-    assert stima_neuroni_sfondo(RichiestaSfondo(descrizione="x x", tipo="tile")) < stima_neuroni_sfondo(req) < stima_neuroni_sfondo(RichiestaSfondo(descrizione="x x", livelli=4))
+    assert stima_neuroni_sfondo(RichiestaSfondo(descrizione="x x", tipo="tile")) <= stima_neuroni_sfondo(req) < stima_neuroni_sfondo(RichiestaSfondo(descrizione="x x", livelli=4))
 
 
 def test_chiave_verde_se_la_scena_e_rosa():

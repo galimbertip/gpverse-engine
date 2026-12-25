@@ -37,15 +37,19 @@ def tessere(w: int, h: int) -> int:
     return math.ceil(w / 512) * math.ceil(h / 512)
 
 
-# Il listino dice 26.05 neuroni per tessera 512×512 in uscita e 5.37 per tessera in ingresso, ma la
-# dashboard Cloudflare del 24/12/2026 ha segnato circa 2-2,3 volte tanto (1.370 neuroni contro ~660 stimati
-# per 1 immagine di prova + 2 personaggi). Finché non capiamo il perché, la stima usa il fattore misurato
-# (per eccesso: meglio fermarsi un po' prima che sbattere contro il limite).
-FATTORE_KLEIN = float(os.getenv("GPVERSE_FATTORE_COSTO", "2.3"))
+# FLUX.2 klein 4B, listino Cloudflare: 104,20 neuroni per megapixel in uscita, con un MINIMO di 1 megapixel per
+# immagine (anche una 512×512 si paga intera), e 21,48 per megapixel delle immagini di riferimento.
+# https://developers.cloudflare.com/workers-ai/platform/pricing/
+MEGAPIXEL = 1024 * 1024
+FATTORE_KLEIN = float(os.getenv("GPVERSE_FATTORE_COSTO", "1.0"))      # per tarare la stima, se la dashboard segna altro
+
+
+def costo_riferimento(w: int, h: int) -> float:
+    return FATTORE_KLEIN * 21.48 * w * h / MEGAPIXEL
 
 
 def costo_klein4b(w: int, h: int, riferimenti: list[tuple[int, int]] = ()) -> float:
-    return FATTORE_KLEIN * (26.05 * tessere(w, h) + sum(5.37 * tessere(a, b) for a, b in riferimenti))
+    return FATTORE_KLEIN * 104.20 * max(1.0, w * h / MEGAPIXEL) + sum(costo_riferimento(a, b) for a, b in riferimenti)
 
 
 def costo_schnell(w: int, h: int, passi: int = 4) -> float:
@@ -79,7 +83,7 @@ class Registro:
         except (FileNotFoundError, json.JSONDecodeError):
             d = {}
         if d.get("giorno") != self.oggi():
-            d = {"giorno": self.oggi(), "neuroni": 0.0, "chiamate": 0, "bloccato_fino": None}
+            d = {"giorno": self.oggi(), "neuroni": 0.0, "chiamate": 0, "bloccato_fino": None, "ultimo_rifiuto": None}
         return d
 
     def _scrivi(self, d: dict) -> None:
@@ -101,6 +105,7 @@ class Registro:
             "neuroni_rimasti": round(max(0.0, self.tetto - d["neuroni"]), 1), "chiamate": d["chiamate"],
             "bloccato_da_cloudflare": pausa is not None,
             "riprova_dalle_ora_italiana": pausa.astimezone(ITALIA).strftime("%d/%m %H:%M") if pausa else None,
+            "ultimo_rifiuto": d.get("ultimo_rifiuto"),
             "azzeramento": az.isoformat(), "azzeramento_ora_italiana": az.astimezone(ITALIA).strftime("%d/%m %H:%M"),
         }
 
@@ -125,11 +130,12 @@ class Registro:
             d["chiamate"] += 1
             self._scrivi(d)
 
-    def blocca(self) -> None:
+    def blocca(self, motivo: str = "") -> None:
         """Cloudflare ha rifiutato per quota: ferma tutto per PAUSA_BLOCCO (al massimo fino all'azzeramento)."""
         with self._lock:
             d = self._leggi()
             d["bloccato_fino"] = min(datetime.now(timezone.utc) + PAUSA_BLOCCO, self.prossimo_azzeramento()).isoformat()
+            d["ultimo_rifiuto"] = f"{datetime.now(ITALIA):%d/%m %H:%M} {motivo}".strip()
             self._scrivi(d)
 
     def _messaggio(self, d: dict, motivo: str) -> str:

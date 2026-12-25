@@ -29,7 +29,7 @@ from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_gira
 from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini, stessa_misura
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
-from .quota import FATTORE_KLEIN, REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
+from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
 RIGA_H = 512                       # altezza di una riga di pose
@@ -70,9 +70,9 @@ def stima_neuroni(r: RichiestaPersonaggio) -> float:
     tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
     guidate = sum(ha_guida(r.animazione, v[0], r.fotogrammi) for v in uniche)
     if guidate:
-        tot += guidate * chiamate_riga * FATTORE_KLEIN * 5.37  # le sagome guida come immagine in più
+        tot += guidate * chiamate_riga * costo_riferimento(500, 500)  # le sagome guida come immagine in più
     elif any(v[0] == "retro" for v in uniche) and r.fotogrammi > 1:
-        tot += chiamate_riga * FATTORE_KLEIN * 5.37  # la riga frontale come guida delle pose
+        tot += chiamate_riga * costo_riferimento(500, 500)  # la riga frontale come guida delle pose
     # margine: un fotogramma rifatto (se il modello ne gira uno dalla parte sbagliata)
     if r.fotogrammi >= 3:
         tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)]) * (2 if guidate else 1)  # margine per i fotogrammi rifatti

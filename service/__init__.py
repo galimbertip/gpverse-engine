@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.6.5"
+VERSIONE = "V.0.6.6"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,8 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.6.6": ["Quota: Cloudflare occupato non viene più scambiato per quota finita, il servizio riprova da solo",
+                "Stima dei neuroni secondo il listino ufficiale (minimo 1 megapixel per immagine)"],
     "V.0.6.5": ["Quota: un rifiuto di Cloudflare ferma il servizio per 20 minuti, non più per tutta la giornata"],
     "V.0.6.4": ["Corsa e camminata: il giocatore ha la stessa grandezza in ogni fotogramma e i fotogrammi giusti non vengono più scartati",
                 "Sfondi: riflettori completi, via i puntini sospesi nel cielo"],

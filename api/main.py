@@ -32,6 +32,7 @@ from service.models import (RichiestaIcona, RichiestaKit, RichiestaOggetto, Rich
                             RisultatoOggetto, RisultatoPersonaggio, RisultatoSfondo)
 from service.oggetti import generate_object, stima_neuroni_oggetto  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
+from service.providers.cloudflare import FornitoreOccupato  # noqa: E402
 from service.ui_kit import generate_icon, generate_ui_kit  # noqa: E402
 
 CONFIG.cartella_output.mkdir(parents=True, exist_ok=True)
@@ -71,6 +72,11 @@ async def _accesso(req: Request, call_next):
     r = await call_next(req)
     r.headers["X-GPverse-Firma"] = FIRMA_CODIFICATA
     return r
+
+
+@app.exception_handler(FornitoreOccupato)
+async def _occupato(_: Request, e: FornitoreOccupato):
+    return JSONResponse({"detail": str(e)}, status_code=503, headers={"Retry-After": "120"})
 
 
 @app.get("/", include_in_schema=False)
