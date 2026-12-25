@@ -1,0 +1,188 @@
+"""Bozza di posa fatta con l'animale vero: testa, corpo e coda ritagliati dal riferimento, zampe ridisegnate nella posa che serve.
+
+Serve al modello come punto di partenza. Con un manichino grigio il modello ne ricopia anche le giunture; con il solo animale fermo
+ne ricopia le zampe ferme (prove vere del 26/12). Così invece parte già dall'aspetto giusto e dalla posa giusta.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+
+from .pose_animali import _SFASA, _ciclo, andatura, fase_di
+
+
+LATO = 600
+
+
+@dataclass
+class Pezzi:
+    corpo: Image.Image                 # riferimento senza zampe
+    spalla: tuple[float, float]        # attacco delle zampe davanti
+    anca: tuple[float, float]
+    terra: float                       # riga del suolo
+    larghe: tuple[float, float]        # spessore di una zampa davanti e dietro
+    colori: tuple[np.ndarray, np.ndarray]   # colore lungo la zampa, dall'attacco al piede
+    bordo: tuple[int, int, int]
+    tratto: int
+
+
+def _gruppi(v: np.ndarray, buco: int) -> list[np.ndarray]:
+    i = np.flatnonzero(v)
+    return np.split(i, np.flatnonzero(np.diff(i) > buco) + 1) if len(i) else []
+
+
+def smonta(rif: Image.Image) -> Pezzi | None:
+    """Separa le zampe dal corpo sul riferimento (animale fermo che guarda a sinistra). None se le zampe non si distinguono."""
+    k = min(1.0, LATO / max(rif.size))           # la bozza è solo un punto di partenza: piccola è più veloce
+    a = np.array(rif.convert("RGBA").resize((max(1, round(rif.width * k)), max(1, round(rif.height * k))), Image.LANCZOS)); m = a[..., 3] > 100
+    ys, xs = np.nonzero(m)
+    if not len(ys):
+        return None
+    a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; m = a[..., 3] > 100
+    H, W = m.shape
+    fondo = np.where(m.any(0), H - 1 - m[::-1].argmax(0), 0)                    # contorno di sotto, colonna per colonna
+    pancia = float(np.median(fondo[int(W * .42):int(W * .56)]))
+    if not H * .3 < pancia < H * .92:
+        return None
+    gambe = [g for g in _gruppi(fondo > pancia + (H - pancia) * .45, max(2, W // 40)) if len(g) > W * .02]
+    dav = [g for g in gambe if g.mean() < W * .5]; die = [g for g in gambe if g.mean() >= W * .5]
+    if not dav or not die:
+        return None
+    f0, f1, h0 = int(dav[0][0]), int(dav[-1][-1]), int(die[0][0])
+    if h0 - f1 < W * .08:
+        return None
+    # righe a cui tagliare: dove la pancia incontra le zampe
+    scarto = max(2, W // 60)
+    taglio_d = float(np.median(fondo[min(W - 1, f1 + scarto):min(W, f1 + 4 * scarto)]))
+    libere = fondo[f1 + scarto:h0]
+    taglio_p = float(min(np.percentile(libere, 8), pancia)) if len(libere) else pancia
+    taglio_d = min(taglio_d, pancia + H * .08)
+    alto = np.where(m.any(0), m.argmax(0), H)
+    dorso = float(np.median(alto[int(W * .42):int(W * .56)]))
+    spesso = pancia - dorso
+    riga = int(pancia + (H - pancia) * .55)
+    tratti = [t for t in _gruppi(m[riga], 1) if len(t) > W * .015]
+    td = [t for t in tratti if t.mean() < W * .5]; tp = [t for t in tratti if t.mean() >= W * .5]
+    if not td or not tp:
+        return None
+    dietro = np.flatnonzero(m[int(min(H - 1, taglio_p + spesso * .1))])[-1]     # la natica, sotto la coda
+    sx = float(np.mean([t.mean() for t in td])) if len(td) > 1 else float((td[0][0] + td[0][-1]) / 2)
+    U = (dietro - sx) / 1.24
+    if U < W * .2:
+        return None
+    # una sola macchia può contenere due zampe affiancate
+    largo = lambda t: min(min(len(x) for x in t), U * .17)
+    lum = a[..., :3] @ [0.299, 0.587, 0.114]
+    bordo_m = m & ~(np.asarray(Image.fromarray((m * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5))) > 0)
+    bordo = np.median(a[..., :3][bordo_m], axis=0)
+    scuro = float(bordo @ [0.299, 0.587, 0.114])
+
+    def colori(x0, x1, y0):
+        """Colore mediano a ogni altezza della zampa, senza contare le linee di contorno: così i calzini bianchi restano al loro posto."""
+        out = []
+        for q in range(24):
+            r = slice(int(y0 + (H - y0) * q / 24), max(int(y0 + (H - y0) * (q + 1) / 24), int(y0 + (H - y0) * q / 24) + 1))
+            z = m[r, x0:x1] & (lum[r, x0:x1] > scuro + 28)
+            out.append(np.median(a[r, x0:x1, :3][z], axis=0) if z.sum() > 6 else (out[-1] if out else np.median(a[int(dorso + spesso * .5), f1:h0, :3], axis=0)))
+        return np.array(out)
+    ys_ = np.arange(H)[:, None]; xs_ = np.arange(W)[None, :]
+    c = a.copy()
+    c[..., 3][(ys_ > taglio_d) & (xs_ >= f0 - scarto) & (xs_ <= f1 + scarto)] = 0
+    c[..., 3][(ys_ > taglio_p + spesso * .10) & (xs_ >= h0 - scarto)] = 0
+    # la natica finisce tonda, non ad angolo
+    ax, ay = dietro - .24 * U, taglio_p - spesso * .18
+    c[..., 3][(ys_ > ay) & (xs_ > ax) & (((xs_ - ax) / (.24 * U + 2)) ** 2 + ((ys_ - ay) / (.26 * U)) ** 2 > 1)] = 0
+    ld, lp = largo(td), largo(tp)
+    sy, ay = taglio_d - spesso * .30, taglio_p - spesso * .18
+    return Pezzi(Image.fromarray(c), (sx, sy), (float(ax), ay), float(H), (float(min(ld, 1.2 * lp)), float(min(lp, 1.3 * ld))),
+                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)))
+
+
+def _piega(im: Image.Image, x0: float, x1: float, dy: float) -> Image.Image:
+    """Inarca (dy > 0) o distende la schiena: le colonne tra spalla e anca salgono al massimo di dy, testa e coda restano dove sono."""
+    a = np.array(im); out = np.zeros_like(a)
+    for x in range(a.shape[1]):
+        t = (2 * x - x0 - x1) / (x1 - x0)
+        s = round(dy * max(0.0, 1 - t * t) ** 1.5)
+        out[:, x] = np.roll(a[:, x], -s, axis=0)
+    return Image.fromarray(out)
+
+
+def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Image, dict]:
+    """L'animale nella posa richiesta, di profilo verso sinistra. Stessi valori di ritorno del manichino."""
+    passo = andatura(animazione, "sinistra"); fase = fase_di(animazione, "sinistra", indice, totale)
+    onda = math.tau * fase
+    inclina = 7 * math.sin(onda) if passo == "galoppo" else 0.0
+    volo = .10 * max(0.0, math.cos(2 * onda)) if passo == "galoppo" else 0.0
+    U = math.dist(p.spalla, p.anca)
+    W, H = p.corpo.size
+    mg = int(max(W, H) * .5)
+    tela = Image.new("RGBA", (W + 2 * mg, H + 2 * mg)); tela.paste(p.corpo, (mg, mg))
+    if passo == "galoppo":
+        tela = _piega(tela, p.spalla[0] + mg, p.anca[0] + mg, .06 * U * math.cos(onda))
+    cx, cy = (p.spalla[0] + p.anca[0]) / 2 + mg, (p.spalla[1] + p.anca[1]) / 2 + mg
+    # guarda a sinistra: per alzare il davanti si gira in senso orario
+    tela = tela.rotate(-inclina, Image.BICUBIC, center=(cx, cy))
+    r = math.radians(inclina)
+
+    def gira(q):
+        x, y = q[0] + mg - cx, q[1] + mg - cy
+        return np.array([cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)])
+
+    def verso(q, gradi, lungo):                      # in avanti = verso sinistra
+        g = math.radians(gradi)
+        return q + np.array([-math.sin(g), math.cos(g)]) * lungo
+    sp, an = gira(p.spalla), gira(p.anca)
+    dv, dl, fv, fl = _SFASA.get(passo, (0, 0, 0, 0))
+    ld, lp = p.larghe
+    zampe = {}
+    for vicina, sd, sf in ((False, dl, fl), (True, dv, fv)):
+        sposta = np.array([0, 0]) if vicina else np.array([-.05 * U, -.03 * U])
+        L = p.terra - p.spalla[1]
+        a, piega = _ciclo(passo, "davanti", fase + sf)
+        go = verso(sp + sposta, a, L * .50); po = verso(go, a - piega, L * .43); pu = verso(po, a - piega + 76, ld * .55)
+        dav = [(sp + sposta, ld * .80), (go, ld * .56), (po, ld * .46), (pu, ld * .44)]
+        L = p.terra - p.anca[1]
+        a, piega = _ciclo(passo, "dietro", fase + sd)
+        gi = verso(an + sposta, a, L * .40); ga = verso(gi, a - piega, L * .39)
+        d3 = a - piega + (piega * .75 if piega < 70 else 40)
+        pi = verso(ga, d3, L * .27); pu = verso(pi, d3 + 78, lp * .55)
+        die = [(an + sposta, U * .22), (gi, lp * .92), (ga, lp * .48), (pi, lp * .44), (pu, lp * .44)]
+        zampe[vicina] = [(dav, p.colori[0]), (die, p.colori[1])]
+    k = 2
+    S = (tela.width * k, tela.height * k)
+
+    def dischi(punti):
+        lunghi = [float(np.linalg.norm(b[0] - a_[0])) for a_, b in zip(punti, punti[1:])]
+        tot, fatto = sum(lunghi) or 1, 0.0
+        for (q0, r0), (q1, r1), l in zip(punti, punti[1:], lunghi):
+            for t in np.linspace(0, 1, max(2, int(l / 2.5))):
+                yield q0 + (q1 - q0) * t, r0 + (r1 - r0) * t, (fatto + l * t) / tot
+            fatto += l
+
+    def disegna(gruppo, scurisci, solo_bordo=False, senza_bordo=False):
+        im = Image.new("RGBA", S); d = ImageDraw.Draw(im)
+        for punti, col in gruppo:
+            if not senza_bordo:
+                for (x, y), rr, _ in dischi(punti):
+                    rr += p.tratto * .5; d.ellipse(((x - rr) * k, (y - rr) * k, (x + rr) * k, (y + rr) * k), fill=(*p.bordo, 255))
+            if not solo_bordo:
+                for (x, y), rr, t in dischi(punti):
+                    rr -= p.tratto * .5; c = tuple(int(v * scurisci) for v in col[min(23, int(t * 24))])
+                    d.ellipse(((x - rr) * k, (y - rr) * k, (x + rr) * k, (y + rr) * k), fill=(*c, 255))
+        return im.resize(tela.size, Image.LANCZOS)
+    out = disegna(zampe[False], .74)
+    out.alpha_composite(disegna(zampe[True], 1, solo_bordo=True))       # il contorno sta sotto al corpo, il pelo sopra: nessun cerchio all'attacco
+    out.alpha_composite(tela)
+    out.alpha_composite(disegna(zampe[True], 1, senza_bordo=True))
+    # contorno unico attorno a tutta la figura, anche dove il corpo è stato tagliato
+    al = out.getchannel("A").point(lambda v: 255 if v > 110 else 0)
+    dentro = al.filter(ImageFilter.MinFilter(2 * (p.tratto // 2) + 1 if p.tratto > 2 else 3))
+    b = np.array(out); orlo = (np.asarray(al) > 0) & ~(np.asarray(dentro) > 0)
+    b[orlo] = (*p.bordo, 255); b[np.asarray(al) == 0] = 0
+    out = Image.fromarray(b)
+    bb = out.getbbox(); fig = out.crop(bb)
+    return fig, {"unita": U, "sollevato": volo * U / fig.height, "centro_x": (cx - bb[0]) / fig.width}

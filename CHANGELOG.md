@@ -2,11 +2,17 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.7.2 — 2026-12-26
+Dalla seconda prova con il modello vero: pose del galoppo perfette, ma il modello ricopiava anche le giunture del manichino.
+- `bozza_animale.py`: testa, corpo e coda ritagliati dal riferimento, zampe ridisegnate in posa con i colori veri (calzini compresi); il modello rifinisce questa bozza
+- una posa ancora sbagliata dopo i rifacimenti viene sostituita dalla bozza
+- nuovo controllo: un colore importante del riferimento (es. muso bianco) sparito dalla posa
+- di fronte e di spalle la sagoma guida è liscia e del colore del pelo
+
 ## V.0.7.1 — 2026-12-26
 Dalla prima prova con il modello vero (cane in corsa): aspetto coerente in tutte le pose, ma zampe posteriori quasi ferme.
 - la sagoma guida è ora la prima immagine data al modello, che la ridipinge; l'animale fermo dà solo l'aspetto
 - nuovo controllo: pose con le zampe più vicine all'animale fermo che alla guida; rifacimenti al massimo 3
-- effetto con il modello vero ancora da verificare
 
 ## V.0.7.0 — 2026-12-26
 - nuovo tool `generate_creature`: animali a quattro zampe fermi (respiro), al passo e in corsa, con 2 o 4 angolazioni e 4 o 8 fotogrammi (API, MCP, CLI)

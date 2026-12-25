@@ -109,8 +109,10 @@ def fase_di(animazione: str, vista: str, indice: int, totale: int) -> float:
     return indice / totale + {"camminata": .08, "trotto": .10}.get(p, 0)
 
 
-def manichino(animazione: str, vista: str, indice: int, totale: int, unita: int = 200, corpo: Corpo = Corpo(), grande: bool = True) -> tuple[Image.Image, dict]:
-    """Manichino RGBA ritagliato e i suoi riferimenti: quanto sta sollevato da terra e dove cade il centro del busto (in frazione di altezza e larghezza)."""
+def manichino(animazione: str, vista: str, indice: int, totale: int, unita: int = 200, corpo: Corpo = Corpo(), grande: bool = True,
+              pelo: tuple[int, int, int] | None = None) -> tuple[Image.Image, dict]:
+    """Manichino RGBA ritagliato e i suoi riferimenti: quanto sta sollevato da terra e dove cade il centro del busto (in frazione di altezza e larghezza).
+    Con `pelo` la sagoma è liscia e del colore dell'animale: niente giunture né grigio che il modello possa ricopiare."""
     a = math.radians(ANGOLO_VISTA[vista])
     k = 2 if grande else 1
     U, W = unita * k, unita * k * 4
@@ -124,17 +126,22 @@ def manichino(animazione: str, vista: str, indice: int, totale: int, unita: int 
     for n, p, r, g in pal:
         if n == "zampa" and vista != "sinistra":   # la zampa lontana è scura solo di lato: di fronte il modello la dipingerebbe di un altro colore
             g = 200
+        if pelo:
+            g = tuple(int(v * (.80 if n == "orecchio" else 1)) for v in pelo)
         # ogni parte ha il suo contorno, così le zampe incrociate restano leggibili
         parti.setdefault((n, g, n in ("zampa", "orecchio") and p[1] > 0), []).append((*schermo(p), r * U, g))
-    for punti in sorted(parti.values(), key=lambda q: np.mean([x[2] for x in q])):
+    strati = sorted(parti.values(), key=lambda q: np.mean([x[2] for x in q]))
+    if pelo:
+        strati = [[x for s in strati for x in s]]
+    for punti in strati:
         for b, scuro in ((.022 * U, True), (0, False)):
             for x, y, _, r, g in punti:
-                d.ellipse((x - r - b, y - r - b, x + r + b, y + r + b), fill=(30, 30, 30, 255) if scuro else (g, g, g, 255))
+                d.ellipse((x - r - b, y - r - b, x + r + b, y + r + b), fill=(30, 30, 30, 255) if scuro else (*(g if pelo else (g, g, g)), 255))
     if k > 1:
         im = im.resize((W // k, W // k), Image.LANCZOS)
     bb = im.getbbox(); fig = im.crop(bb)
     centro = (W / k / 2 - bb[0]) / fig.width
-    return fig, {"sollevato": volo * unita / fig.height, "centro_x": centro}
+    return fig, {"unita": unita, "sollevato": volo * unita / fig.height, "centro_x": centro}
 
 
 def misura_corpo(rif: Image.Image) -> Corpo:
@@ -166,9 +173,12 @@ def griglia(n: int) -> tuple[int, int]:
 
 
 def foglio_guida(animazione: str, vista: str, indici: list[int], totale: int, colore: tuple[int, int, int], corpo: Corpo, cella: int = 512) -> Image.Image:
+    return disponi([manichino(animazione, vista, i, totale, 200, corpo) for i in indici], colore, cella)
+
+
+def disponi(fig: list[tuple[Image.Image, dict]], colore: tuple[int, int, int], cella: int = 512) -> Image.Image:
     """Le pose richieste in griglia (da sinistra a destra, dall'alto in basso) sul fondo da togliere, tutte alla stessa scala."""
-    fig = [manichino(animazione, vista, i, totale, 200, corpo) for i in indici]
-    col, rig = griglia(len(indici))
+    col, rig = griglia(len(fig))
     s = min(cella * .84 / max(f.width for f, _ in fig), cella * .80 / max(f.height * (1 + i["sollevato"]) for f, i in fig))
     out = Image.new("RGB", (col * cella, rig * cella), colore)
     for n, (f, i) in enumerate(fig):

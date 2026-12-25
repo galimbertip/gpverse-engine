@@ -489,17 +489,26 @@ def prompt_creatura_riferimento(descr_en: str, stile: str, palette: list[str] | 
     ] if x)
 
 
-def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, vista: str, passo: str, quante: int, chiave: str, con_stile_ref: bool) -> str:
+def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, vista: str, passo: str, quante: int, chiave: str, con_stile_ref: bool, bozza: bool = False) -> str:
     """image 0 = le sagome guida, nella stessa disposizione del foglio; image 1 = l'animale; image 2 = lo stile.
     La guida va per prima: il modello parte dalla prima immagine, e se è l'animale fermo ne ricopia le zampe."""
-    posto = {1: "Image 0 shows one gray mannequin of a four-legged animal", 2: "Image 0 shows 2 gray mannequins of a four-legged animal side by side",
-             4: "Image 0 shows 4 gray mannequins of a four-legged animal in a 2 by 2 grid"}[quante]
-    tutti = "the mannequin" if quante == 1 else "every mannequin"
+    dove = {1: "", 2: " side by side", 4: " in a 2 by 2 grid"}[quante]
+    if bozza:
+        inizio = [
+            f"Image 0 is a rough draft of {'one pose' if quante == 1 else f'{quante} poses'} of the same animal{dove}, with crudely sketched legs. Redraw it as clean finished final art ({descr_en}): "
+            "same place, same size and exactly the same pose, each of the four legs stays exactly where the draft has it, with the same bend.",
+            "Only improve the drawing of the legs: natural muscular thighs and shoulders that blend smoothly into the body, slim lower legs, real paws with toes instead of round stumps, no seams, no gaps. "
+            "Head, face, ears, tail and markings stay as in the draft; image 1 shows how the finished paws and fur look.",
+        ]
+    else:
+        inizio = [
+            f"Image 0 shows {'one plain silhouette' if quante == 1 else f'{quante} plain silhouettes'} of a four-legged animal{dove}; they are only a pose guide. "
+            f"Repaint {'the silhouette' if quante == 1 else 'every silhouette'} as the finished animal of image 1 ({descr_en}), in the same place, at the same size and in exactly the same pose, each leg exactly where the silhouette has it.",
+            "Take the look from image 1: fur colors, markings, shape of head, ears and tail, collar. Do not take its pose: image 1 stands still, the drawings are in motion. "
+            "Every figure has fur, paws with toes and natural smooth anatomy, never tubes or round joints.",
+        ]
     return " ".join(x for x in [
-        f"{posto}; they are only a pose guide. Repaint {tutti} as the finished animal of image 1 ({descr_en}), in the same place, at the same size and in exactly the same pose: "
-        "each of the four legs stays exactly where the mannequin has it, with the same bend of every joint and the same tilt of the body.",
-        "Take from image 1 only the look of the animal: fur colors, markings in the same places, head, ears, tail, collar. Do not take its pose: image 1 stands still, the drawings are in motion.",
-        "Nothing gray and no round joints remain; every figure has eyes, nose, fur and paws.",
+        *inizio,
         "Use the art style of image 2." if con_stile_ref else "",
         f"Camera angle in every drawing: {_VISTE_CREATURA[vista]}.",
         "Wide empty space between the drawings, no lines between them." if quante > 1 else "",

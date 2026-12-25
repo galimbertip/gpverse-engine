@@ -29,8 +29,8 @@ def tingi(img):
 class FornitoreCreature:
     nome = "finto-creature"
 
-    def __init__(self, guasto=None, quota_dopo=99, rif_a_destra=False, corpo=Corpo()):
-        self.guasto, self.quota_dopo, self.rif_a_destra, self.corpo, self.chiamate = guasto, quota_dopo, rif_a_destra, corpo, []
+    def __init__(self, guasto=None, quota_dopo=99, rif_a_destra=False, corpo=Corpo(), sempre=False):
+        self.sempre = sempre; self.guasto, self.quota_dopo, self.rif_a_destra, self.corpo, self.chiamate = guasto, quota_dopo, rif_a_destra, corpo, []
 
     def testo(self, sistema, utente, max_token=300):
         return "a brown dog with a red collar"
@@ -39,14 +39,14 @@ class FornitoreCreature:
         if len(self.chiamate) >= self.quota_dopo:
             raise QuotaEsaurita("finita")
         self.chiamate.append((prompt, w, h, seed, len(riferimenti or [])))
-        if "pose guide" not in prompt:
+        if not riferimenti:
             f = foglio_guida("fermo", "sinistra", [0], 1, VERDE, self.corpo, 768)
             img = Image.new("RGB", (w, h), VERDE); img.paste(f, ((w - 768) // 2, 0))
             img = ImageOps.mirror(img) if self.rif_a_destra else img
         else:
             img = riferimenti[0].copy()
             assert img.size == (w, h), "la guida deve avere la stessa disposizione del foglio chiesto"
-            if self.guasto and len(self.chiamate) == 2:
+            if self.guasto and (self.sempre or len(self.chiamate) == 2):
                 img = self.guasto(img)
         return ImmagineGenerata(tingi(img), "finto", seed, prompt, w, h, costo_klein4b(w, h))
 
@@ -204,3 +204,46 @@ def test_la_guida_viene_prima_dell_animale():
     for n in (1, 2, 4):
         p = prompt_creatura_pose("a brown dog", "cartoon", None, "sinistra", "galoppo", n, "verde", True)
         assert p.startswith("Image 0 shows") and "image 1 (a brown dog)" in p and "style of image 2" in p
+        b = prompt_creatura_pose("a brown dog", "cartoon", None, "sinistra", "galoppo", n, "verde", False, True)
+        assert b.startswith("Image 0 is a rough draft") and "real paws with toes" in b
+
+
+def riferimento_a_colori():
+    """Animale fermo con muso e calzini bianchi."""
+    f = np.array(tingi(manichino("fermo", "sinistra", 0, 1, 200)[0].convert("RGB"))); a = manichino("fermo", "sinistra", 0, 1, 200)[0].getchannel("A")
+    chiaro = f.mean(-1) > 60
+    z = np.zeros(chiaro.shape, bool); z[-22:] = True; z[:, :44] = True
+    f[z & chiaro] = (245, 245, 245)
+    r = Image.fromarray(f); r.putalpha(a)
+    return r
+
+
+def test_bozza_con_i_pezzi_dell_animale():
+    from service.bozza_animale import bozza, smonta
+    rif = riferimento_a_colori(); p = smonta(rif)
+    assert p is not None and p.spalla[0] < p.anca[0]
+    assert (p.colori[0][-1] > 200).all() and p.colori[0][4].max() < 200       # il calzino bianco resta in fondo alla zampa
+    pose = [bozza(p, "corsa", i, 4) for i in range(4)]
+    assert pose[0][1]["sollevato"] > .05 and pose[2][1]["sollevato"] > .05 and pose[1][1]["sollevato"] < .01
+    assert max(somiglianza(pose[i][0], pose[j][0]) for i in range(4) for j in range(i)) < .80
+    assert not any(troppe_zampe(f) for f, _ in pose)
+    bianco = lambda f: (np.asarray(f)[..., :3].min(-1) > 220).sum() / (np.asarray(f)[..., 3] > 100).sum()
+    assert all(bianco(f) > bianco(rif) * .5 for f, _ in pose)
+
+
+def test_senza_zampe_distinguibili_si_usa_la_sagoma():
+    from service.bozza_animale import smonta
+    im = Image.new("RGBA", (400, 300)); ImageDraw.Draw(im).ellipse((10, 10, 390, 290), fill=(120, 80, 40, 255))
+    assert smonta(im) is None and smonta(Image.new("RGBA", (50, 50))) is None
+
+
+def test_posa_ancora_sbagliata_sostituita_dalla_bozza(tmp_path, quota):
+    f = FornitoreCreature(lambda g: (ImageDraw.Draw(g).rectangle((0, 0, 511, 511), fill=VERDE), g)[1], sempre=True)
+    r = genera(tmp_path, f); i = r.metadati["generazione"]["controlli"]["sinistra"]
+    assert i["guida"] == "bozza con l'animale" and i["sostituiti_con_la_bozza"] == [0] and i["difetti"] == {} and all(q.getbbox() for q in celle(r)[0])
+
+
+def test_colore_perso():
+    from service.creature import colore_perso
+    rif = riferimento_a_colori(); a = np.array(rif); a[(a[..., :3].min(-1) > 220)] = (125, 81, 47, 255)
+    assert colore_perso(Image.fromarray(a), rif) and not colore_perso(rif, rif)
