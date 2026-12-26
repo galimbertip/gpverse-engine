@@ -99,23 +99,45 @@ def _colore_medio(f: Image.Image) -> np.ndarray:
     return a[..., :3][m].mean(0) if m.any() else np.zeros(3)
 
 
+def _famiglie(f: Image.Image) -> np.ndarray:
+    """Quota di figura per famiglia di colore: 12 tinte, poi bianco, grigio, nero. Per nome e non per vicinanza: marrone e rosso non si confondono."""
+    f = f.convert("RGBA"); f.thumbnail((256, 256))
+    m = np.asarray(f)[..., 3] > 200
+    h, s, v = (x[m].astype(int) for x in np.moveaxis(np.asarray(f.convert("RGB").convert("HSV")), -1, 0))
+    fam = np.where(v < 60, 14, np.where(s < 50, np.where(v > 185, 12, 13), (h + 11) % 256 * 12 // 256))
+    return np.bincount(fam, minlength=15) / max(1, len(fam))
+
+
 def colore_perso(f: Image.Image, rif: Image.Image) -> bool:
-    """Un colore importante del riferimento (il muso bianco, una macchia) è quasi sparito dalla posa."""
-    r = rif.convert("RGBA"); r.thumbnail((256, 256)); g = f.convert("RGBA"); g.thumbnail((256, 256))
-    ar, ag = (np.asarray(x) for x in (r, g))
-    ar, ag = (x[..., :3][x[..., 3] > 200] for x in (ar, ag))
-    if len(ar) < 50 or len(ag) < 50:
-        return False
-    q = Image.fromarray(ar[None]).quantize(16, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE)
-    pal = np.array(q.getpalette()[:48]).reshape(-1, 3)[:len(q.getcolors())].astype(int)
-    unici = []                                       # tinte quasi uguali contano come una sola
-    for c in pal:
-        if all(np.abs(c - u).max() > 60 for u in unici):
-            unici.append(c)
-    unici = np.array(unici)
-    quota = lambda x: np.bincount(((x[:, None].astype(int) - unici[None]) ** 2).sum(-1).argmin(1), minlength=len(unici)) / len(x)
-    a, b = quota(ar), quota(ag)
-    return bool(((a > .03) & (b < a * .4)).any())
+    """Un colore importante del riferimento (il muso bianco, una macchia) è quasi sparito dalla posa. Una tinta appena spostata non conta."""
+    a, b = _famiglie(rif), _famiglie(f)
+    for k in range(13):                              # grigio e nero sono ombre e contorni
+        vicine = b[k] if k == 12 else b[(k - 1) % 12] + b[k] + b[(k + 1) % 12]
+        if a[k] > .03 and vicine < a[k] * .4:
+            return True
+    return False
+
+
+def intona(f: Image.Image, rif: Image.Image) -> Image.Image:
+    """Riporta il pelo alla tinta esatta del riferimento: nelle griglie il modello la spegne un po'. Tocca solo i pixel del colore del pelo."""
+    def pelo(im):
+        a = np.asarray(im.convert("RGBA")).astype(np.float32); p = a[..., :3]
+        ok = (a[..., 3] > 200) & (p.max(-1) > 70) & (p.max(-1) - p.min(-1) > 40)
+        if ok.sum() < 200:
+            return None
+        q = p[ok]; h = np.asarray(Image.fromarray(q[None].astype(np.uint8)).convert("HSV"))[0, :, 0].astype(int)
+        conta = np.bincount(h, minlength=256); c = int(np.convolve(np.r_[conta[-6:], conta, conta[:6]], np.ones(13), "valid").argmax())
+        vicini = np.abs((h - c + 128) % 256 - 128) <= 8
+        return np.median(q[vicini], axis=0)
+    da, a_ = pelo(f), pelo(rif)
+    if da is None or a_ is None or np.abs(da - a_).max() < 4 or np.abs(da - a_).max() > 70:
+        return f
+    x = np.array(f.convert("RGBA")); p = x[..., :3].astype(np.float32)
+    croma = p / np.maximum(1, p.sum(-1, keepdims=True))
+    d = np.abs(croma - da / da.sum()).max(-1)
+    peso = np.clip((.16 - d) / .08, 0, 1)[..., None]                 # collare, muso e contorni restano come sono
+    x[..., :3] = np.clip(p * (1 + peso * (a_ / np.maximum(1, da) - 1)), 0, 255).astype(np.uint8)
+    return Image.fromarray(x)
 
 
 def _colore_pelo(rif: Image.Image) -> tuple[int, int, int]:
@@ -221,6 +243,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 girati = [i for i, f in enumerate(frames) if guarda_a_destra(f, guide[i])]
                 frames = [ImageOps.mirror(f) if i in girati else f for i, f in enumerate(frames)]
                 info["specchiati"] = girati
+            frames = [intona(f, rif) for f in frames]              # prima dei controlli: una tinta un po' spenta non è un difetto
             # 3. le pose sbagliate si rifanno da sole, al massimo tre per lavoro; se non migliorano resta il disegno di prima
             def controlla(fr):
                 pieni = all(not _vuota(f, CELLA * CELLA) for f in fr)
@@ -245,6 +268,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 f = ritaglia(scontorna(r.immagine, chiave=colore)[0])
                 if vista == "sinistra" and guarda_a_destra(f, guide[i]):
                     f = ImageOps.mirror(f)
+                f = intona(f, rif)
                 prova = frames[:i] + [f] + frames[i + 1:]
                 dopo = controlla(prova)
                 if len(dopo.get(i, [])) < len(difetti[i]):

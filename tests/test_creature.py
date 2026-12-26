@@ -247,3 +247,15 @@ def test_colore_perso():
     from service.creature import colore_perso
     rif = riferimento_a_colori(); a = np.array(rif); a[(a[..., :3].min(-1) > 220)] = (125, 81, 47, 255)
     assert colore_perso(Image.fromarray(a), rif) and not colore_perso(rif, rif)
+
+
+def test_tinta_spostata_non_e_colore_perso_e_viene_corretta():
+    from service.creature import colore_perso, intona
+    rif = riferimento_a_colori(); d = ImageDraw.Draw(rif); d.rectangle((120, 95, 150, 125), fill=(215, 25, 15, 255))
+    a = np.array(rif).astype(int); marrone = (a[..., 0] > a[..., 2] + 40) & (a[..., 1] > 50)
+    a[marrone, :3] = a[marrone, :3] * [.85, 1.05, .9]
+    spento = Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    assert not colore_perso(spento, rif)
+    b = np.asarray(intona(spento, rif)).astype(int); r = np.asarray(rif).astype(int)
+    assert np.abs(b - r)[marrone].mean() < 4 < np.abs(np.asarray(spento).astype(int) - r)[marrone].mean()
+    assert (b[100:120, 125:145, :3] == r[100:120, 125:145, :3]).all()

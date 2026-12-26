@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.7.3 — 2026-12-26
+Dalla terza prova con il modello vero: pose rifinite bene, ma scartate tutte per errore (3 rifacimenti inutili).
+- `colore_perso` confronta famiglie di colore: prima scambiava il marrone del pelo con il rosso del collare
+- `intona`: il pelo torna alla tinta del riferimento in tutte le pose, senza toccare collare, muso e contorni
+
 ## V.0.7.2 — 2026-12-26
 Dalla seconda prova con il modello vero: pose del galoppo perfette, ma il modello ricopiava anche le giunture del manichino.
 - `bozza_animale.py`: testa, corpo e coda ritagliati dal riferimento, zampe ridisegnate in posa con i colori veri (calzini compresi); il modello rifinisce questa bozza
