@@ -188,3 +188,9 @@ def test_la_gamba_tesa_non_e_un_errore():
     fr = [manichino("tiro", "sinistra", i, 4, 300) for i in (1, 2, 1, 3)]; rif = manichino("camminata", "fronte", 1, 4, 300); at = larghezze_attese("tiro", "sinistra", 4)
     assert 3 in fotogrammi_incoerenti(fr, rif) and 3 not in fotogrammi_incoerenti(fr, rif, attese=[at[1], at[2], at[1], at[3]])
     assert larghezze_attese("corsa", "sinistra", 4) is None
+
+
+def test_icone_per_le_app():
+    from service.icone import trova_icona
+    for parola, nome in (("distributore", "benzina"), ("piggy", "salvadanaio"), ("scontrino", "ricevuta"), ("trend", "andamento"), ("grafico", "classifica"), ("shop", "carrello")):
+        assert trova_icona(parola) == nome

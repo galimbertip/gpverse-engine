@@ -2,6 +2,9 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.11.3 — 2026-12-26
+- icone nuove, nate collegando GalleggiApp: `benzina`, `salvadanaio`, `ricevuta`, `andamento`
+
 ## V.0.11.2 — 2026-12-26
 Dalla seconda prova vera del tiro.
 - il numero di maglia perso dalla traduzione viene rimesso, così si può nascondere e stampare

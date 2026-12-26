@@ -87,6 +87,10 @@ ICONE: dict[str, dict] = {
     "info": {"f": _cerchio(12, 12, 8.8), "l": "M12 11.2v5M12 7.7v.1", "s": "informazioni aiuto help"},
     "avviso": {"f": "M12 3.5 21.5 20h-19Z", "l": "M12 9.5v5M12 17.3v.1", "s": "warning attenzione alert pericolo"},
     "classifica": {"f": "M3.5 13h5v7.5h-5ZM9.5 6h5v14.5h-5ZM15.5 10h5v10.5h-5Z", "s": "leaderboard statistiche stats punteggi grafico"},
+    "benzina": {"f": "M4.5 20.5V5.5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v15Z", "l": "M3 20.5h13M7.3 6.8h4.4v4H7.3ZM14.5 12.5h1.2a1.8 1.8 0 0 1 1.8 1.8v2.4a1.7 1.7 0 0 0 3.4 0V8.8L17.6 5.5", "s": "carburante rifornimento distributore fuel gas"},
+    "salvadanaio": {"f": "M4.6 9.6C6 6.9 8.8 5.6 12 5.6c.9 0 1.7.1 2.5.3L18 3.8l.1 3.9c1 .8 1.7 1.7 2.1 2.8h1.6v4.6h-2c-.6 1-1.3 1.7-2.3 2.4v3h-3.6v-1.7a13 13 0 0 1-4.2 0v1.7H6.1v-3.2C4.3 16 3.5 14.3 3.5 12.4c0-1 .4-2 1.1-2.8Z", "l": "M9.300 8.900c1.500-.5 3.100-.5 4.500-.1M3.500 12.300C2.300 12 1.800 11 2.200 9.800", "b": _cerchio(16.6, 10.6, .25), "s": "maialino risparmi risparmio piggy savings"},
+    "ricevuta": {"f": "M5 3.500l2.300 1.500 2.300-1.500L12 5l2.400-1.500L16.700 5 19 3.500v17L16.700 19l-2.300 1.500L12 19l-2.400 1.500L7.300 19 5 20.500Z", "l": "M8.500 9.300h7M8.500 12.300h7M8.500 15.300h4", "s": "scontrino movimenti spese fattura receipt bill"},
+    "andamento": {"f": "M4 20V16.500l5-5 3.500 3.500 7.500-8V20Z", "l": "M15 6.500h5.200v5.200", "s": "grafici crescita trend chart"},
 }
 
 
