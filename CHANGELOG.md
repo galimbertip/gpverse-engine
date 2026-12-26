@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.10.2 — 2026-12-26
+Contatore dei neuroni che sopravvive ai riavvii.
+- `service/consumo.py`: consumo vero di oggi da Cloudflare (GraphQL Analytics), riletto ogni 5 minuti; vale il più alto fra quello e il conto locale
+- serve il permesso `Account Analytics: Read` su `CF_API_TOKEN`, oppure una chiave separata in `CF_API_TOKEN_CONSUMO`
+- senza permesso il servizio funziona come prima; `conteggio` in `/v1/quota` dice che il conto è parziale e il motivo
+
 ## V.0.10.1 — 2026-12-26
 Correzioni dopo la prima prova vera (copertina "Notte allo stadio", 110 neuroni: personaggi giusti, ma titolo sul viso).
 - posizione del titolo: riconosce visi e corpi e li evita, ignora coriandoli e pubblico minuto

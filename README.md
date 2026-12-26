@@ -128,6 +128,9 @@ GPverse — Paolo
 Il file `render.yaml` descrive il servizio: piano free, nessuna carta, branch `graphics-service`.
 Un solo indirizzo offre `/debug` (pagina di prova), `/docs` (OpenAPI), `/v1/...` (REST) e `/mcp` (MCP Streamable HTTP).
 
+- **Contatore dei neuroni**: per non ripartire da zero a ogni riavvio il servizio legge il consumo da Cloudflare. Serve il permesso
+  `Account → Account Analytics → Read` sulla chiave `CF_API_TOKEN`, oppure una seconda chiave con quel solo permesso in `CF_API_TOKEN_CONSUMO`.
+  `/v1/quota` dice in `conteggio` se il numero è completo;
 - **Segreti** (mai nel repository): `CF_ACCOUNT_ID` e `CF_API_TOKEN` si inseriscono nella dashboard di Render;
   `GPVERSE_CHIAVE` la genera Render a caso. Senza chiave la generazione resta spenta.
 - **Chiave nelle richieste:** `Authorization: Bearer <chiave>` oppure `X-GPverse-Chiave: <chiave>`.

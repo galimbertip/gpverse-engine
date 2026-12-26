@@ -91,14 +91,14 @@ def radice():
 @app.get("/v1/info", summary="Versione, novità e stato")
 def info():
     return {"servizio": NOME, "versione": VERSIONE, "firma": FIRMA, "novita": NOVITA.get(VERSIONE, []),
-            "configurato": CONFIG.pronta(), "accesso_protetto": bool(os.getenv("GPVERSE_CHIAVE")), "quota": REGISTRO.stato()}
+            "configurato": CONFIG.pronta(), "accesso_protetto": bool(os.getenv("GPVERSE_CHIAVE")), "quota": REGISTRO.stato(attendi=False)}
 
 
 @app.get("/v1/quota", summary="Quota gratuita di oggi")
 def quota(angolazioni: int = 4, fotogrammi: int = 4):
     s = REGISTRO.stato()
     s["stima_personaggio"] = stima_neuroni(RichiestaPersonaggio(descrizione="stima", angolazioni=angolazioni, fotogrammi=fotogrammi))
-    s["nota"] = "Il contatore riparte quando il server si riaccende; il limite vero lo applica Cloudflare (10.000 neuroni/giorno)."
+    s["nota"] = s["conteggio"]["nota"]
     return s
 
 

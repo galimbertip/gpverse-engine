@@ -2,7 +2,8 @@
 
 Cloudflare Workers AI regala 10.000 neuroni al giorno (azzeramento alle 00:00 UTC). Il servizio
 stima il costo di ogni chiamata PRIMA di farla, lo somma a quanto già usato oggi e si ferma se
-supererebbe il tetto (9.000 per default). Non esiste alcun ripiego su fornitori a pagamento.
+supererebbe il tetto (9.000 per default). Il disco del server si svuota a ogni riavvio: per questo il conto si
+riallinea al consumo vero letto da Cloudflare (service/consumo.py), quando la chiave lo permette. Non esiste alcun ripiego su fornitori a pagamento.
 """
 from __future__ import annotations
 
@@ -10,8 +11,10 @@ import json
 import os
 import math
 import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from .config import CONFIG
@@ -20,6 +23,9 @@ from .config import CONFIG
 # Un rifiuto di Cloudflare non vale per tutta la giornata: subito dopo la mezzanotte UTC il suo contatore può
 # essere ancora quello del giorno prima. Dopo la pausa si riprova; un tentativo rifiutato non costa nulla.
 PAUSA_BLOCCO = timedelta(minutes=20)
+
+OGNI_QUANTO = 300                     # secondi fra due letture del consumo vero
+DOPO_ERRORE = 900                     # attesa dopo una lettura non riuscita
 
 ITALIA = ZoneInfo("Europe/Rome")      # il server online usa l'ora di Greenwich
 
@@ -63,10 +69,15 @@ def costo_testo(caratteri_in: int, token_out: int) -> float:
 
 # ---- registro giornaliero ------------------------------------------------------------------
 class Registro:
-    def __init__(self, file: Path | None = None, tetto: float | None = None):
+    def __init__(self, file: Path | None = None, tetto: float | None = None, fonte: Callable[[str], float] | None = None):
         self.file = file or (CONFIG.cartella_output / ".quota.json")
         self.tetto = CONFIG.tetto_neuroni if tetto is None else tetto
         self._lock = threading.Lock()
+        self.fonte = fonte                              # legge i neuroni usati oggi secondo Cloudflare
+        self._lettura = threading.Lock()                # una lettura per volta
+        self._prossima = 0.0
+        self._letto: tuple[str, datetime] | None = None  # giorno UTC e ora dell'ultima lettura riuscita
+        self._errore: str | None = None
 
     @staticmethod
     def oggi() -> str:
@@ -96,7 +107,39 @@ class Registro:
         fino = datetime.fromisoformat(d["bloccato_fino"]) if d.get("bloccato_fino") else None
         return fino if fino and datetime.now(timezone.utc) < fino else None
 
-    def stato(self) -> dict:
+    # ---- allineamento con Cloudflare -------------------------------------------------------
+    def allinea(self, attendi: bool = True) -> None:
+        """Riporta il conto al consumo vero, se è ora di rileggerlo. Non solleva mai errori: al peggio vale il conto locale.
+
+        Il dato di Cloudflare arriva con qualche minuto di ritardo e il conto locale parte da zero a ogni riavvio: vale il più alto."""
+        if self.fonte is None or time.monotonic() < self._prossima:
+            return
+        if attendi:
+            self._leggi_fonte()
+        elif not self._lettura.locked():
+            threading.Thread(target=self._leggi_fonte, daemon=True).start()
+
+    def _leggi_fonte(self) -> None:
+        with self._lettura:
+            if time.monotonic() < self._prossima:         # l'ha appena fatto un'altra richiesta
+                return
+            giorno = self.oggi()
+            try:
+                veri = float(self.fonte(giorno))
+                with self._lock:
+                    d = self._leggi()
+                    if d["giorno"] == giorno and veri > d["neuroni"]:
+                        d["neuroni"] = veri; self._scrivi(d)
+                self._letto, self._errore = (giorno, datetime.now(timezone.utc)), None
+                self._prossima = time.monotonic() + OGNI_QUANTO
+            except Exception as e:
+                from .consumo import ConsumoNonLeggibile
+                self._errore = str(e) if isinstance(e, ConsumoNonLeggibile) else type(e).__name__
+                self._prossima = time.monotonic() + DOPO_ERRORE
+
+    def stato(self, attendi: bool = True) -> dict:
+        """`attendi=False` risponde subito e aggiorna in sottofondo: per il controllo di salute del server."""
+        self.allinea(attendi)
         with self._lock:
             d = self._leggi()
         az, pausa = self.prossimo_azzeramento(), self._pausa(d)
@@ -106,11 +149,23 @@ class Registro:
             "bloccato_da_cloudflare": pausa is not None,
             "riprova_dalle_ora_italiana": pausa.astimezone(ITALIA).strftime("%d/%m %H:%M") if pausa else None,
             "ultimo_rifiuto": d.get("ultimo_rifiuto"),
+            "conteggio": self._conteggio(d["giorno"]),
             "azzeramento": az.isoformat(), "azzeramento_ora_italiana": az.astimezone(ITALIA).strftime("%d/%m %H:%M"),
         }
 
+    def _conteggio(self, giorno: str) -> dict:
+        """Da dove viene il numero, detto chiaramente: un conto parziale non deve sembrare completo."""
+        if self._letto and self._letto[0] == giorno:
+            ora = self._letto[1].astimezone(ITALIA).strftime("%d/%m %H:%M")
+            nota = f"Consumo vero letto da Cloudflare alle {ora[-5:]}, più i lavori fatti dopo." + (f" Ultima rilettura non riuscita: {self._errore}." if self._errore else "")
+            return {"completo": True, "letto_ora_italiana": ora, "nota": nota}
+        motivo = f" Motivo: {self._errore}." if self._errore else ""
+        return {"completo": False, "letto_ora_italiana": None,
+                "nota": f"Conta solo i lavori fatti dall'ultimo riavvio del server: il consumo vero può essere più alto.{motivo} Il limite lo applica comunque Cloudflare (10.000 neuroni al giorno)."}
+
     def prenota(self, costo: float, cosa: str) -> None:
         """Controlla PRIMA della chiamata. Solleva QuotaEsaurita se non c'è spazio."""
+        self.allinea()
         with self._lock:
             d = self._leggi()
             pausa = self._pausa(d)
@@ -144,4 +199,9 @@ class Registro:
                 f"Il servizio riparte da solo il {az:%d/%m alle %H:%M}. Nessun fornitore a pagamento viene usato al suo posto.")
 
 
-REGISTRO = Registro()
+def _da_cloudflare(giorno: str) -> float:
+    from .consumo import leggi_consumo
+    return leggi_consumo(giorno)
+
+
+REGISTRO = Registro(fonte=_da_cloudflare if CONFIG.pronta() else None)
