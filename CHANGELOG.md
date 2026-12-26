@@ -2,6 +2,9 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.10.3 — 2026-12-26
+- `conteggio` in `/v1/quota` riporta il motivo preciso dato da Cloudflare, ripulito da chiave e identificativo del conto
+
 ## V.0.10.2 — 2026-12-26
 Contatore dei neuroni che sopravvive ai riavvii.
 - `service/consumo.py`: consumo vero di oggi da Cloudflare (GraphQL Analytics), riletto ogni 5 minuti; vale il più alto fra quello e il conto locale

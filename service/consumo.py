@@ -6,6 +6,7 @@ in CF_API_TOKEN_CONSUMO. Leggere il consumo non costa neuroni.
 from __future__ import annotations
 
 import os
+import re
 
 import httpx
 
@@ -17,7 +18,16 @@ DOMANDA = """query Consumo($conto: string!, $giorno: Date!) { viewer { accounts(
 
 
 class ConsumoNonLeggibile(RuntimeError):
-    """Il messaggio è mostrato a chi usa il servizio: niente testi grezzi di Cloudflare, che possono contenere l'identificativo del conto."""
+    """Il messaggio è mostrato a chi usa il servizio: il testo di Cloudflare passa sempre da _ripulito."""
+
+
+def _ripulito(testo: str, *segreti: str) -> str:
+    """Il motivo dato da Cloudflare, senza chiave, identificativo del conto o altri codici lunghi."""
+    for s in segreti:
+        if s:
+            testo = re.sub(re.escape(s), "…", testo, flags=re.I)
+    testo = re.sub(r"[A-Za-z0-9_\-]{20,}", lambda m: m.group() if m.group() in ("aiInferenceAdaptiveGroups", "aiinferenceadaptivegroups") else "…", testo)
+    return " ".join(testo.split())[:160]
 
 
 def leggi_consumo(giorno: str, cfg=CONFIG, http=httpx) -> float:
@@ -33,11 +43,12 @@ def leggi_consumo(giorno: str, cfg=CONFIG, http=httpx) -> float:
         raise ConsumoNonLeggibile(f"Cloudflare non raggiungibile ({type(e).__name__})")
     except ValueError:
         raise ConsumoNonLeggibile(f"risposta non valida (codice {r.status_code})")
-    errori = " ".join(str(e.get("message", "")) for e in (corpo.get("errors") or [])).lower() if isinstance(corpo, dict) else "?"
+    grezzi = " ".join(str(e.get("message", "") if isinstance(e, dict) else e) for e in (corpo.get("errors") or [])) if isinstance(corpo, dict) else "?"
+    errori, motivo = grezzi.lower(), f" (Cloudflare, codice {r.status_code}: «{_ripulito(grezzi, cfg.cf_account_id, chiave)}»)"
     if r.status_code in (401, 403) or any(k in errori for k in ("not authorized", "authz", "authentication", "permission", "does not have access")):
-        raise ConsumoNonLeggibile("la chiave Cloudflare non ha il permesso Account Analytics: Read")
+        raise ConsumoNonLeggibile("la chiave Cloudflare non può leggere i consumi: di solito manca il permesso Account Analytics: Read" + motivo)
     if errori or r.status_code >= 400:
-        raise ConsumoNonLeggibile(f"Cloudflare ha rifiutato la domanda (codice {r.status_code})")
+        raise ConsumoNonLeggibile("Cloudflare ha rifiutato la domanda" + motivo)
     try:
         conti = corpo["data"]["viewer"]["accounts"]
         if not conti:                                       # un elenco vuoto vuol dire conto non visibile, non zero neuroni

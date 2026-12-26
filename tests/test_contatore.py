@@ -48,6 +48,14 @@ def test_errori_chiari_e_senza_segreti(risposta, codice, atteso):
     assert atteso in str(e.value) and "segret" not in str(e.value)
 
 
+def test_motivo_di_cloudflare_ripulito():
+    conto, chiave = "0123456789abcdef0123456789abcdef", "Zz9_segretissima-chiave-di-prova-1234"
+    with pytest.raises(ConsumoNonLeggibile) as e:
+        leggi_consumo("2026-12-26", Config(cf_account_id=conto, cf_api_token=chiave), http({"errors": [{"message": f"account '{conto.upper()}' does not have access to aiInferenceAdaptiveGroups; {chiave} f00dfeedf00dfeedf00dfeed"}]}))
+    m = str(e.value); assert "does not have access to aiInferenceAdaptiveGroups" in m and "codice 200" in m
+    assert conto not in m.lower() and chiave not in m and "f00d" not in m
+
+
 def test_riavvio_non_azzera(tmp_path):
     r = Q.Registro(tmp_path / "a.json", 9000, fonte=lambda g: 8950.0)                            # disco vuoto, come dopo un riavvio
     s = r.stato(); assert s["neuroni_usati"] == 8950 and s["conteggio"]["completo"]
