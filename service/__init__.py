@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.7.5"
+VERSIONE = "V.0.8.0"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,8 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.8.0": ["Creature con le ali: draghi, grifoni e cavalli alati che volano, corrono o stanno fermi con le ali chiuse (animazione \"volo\", colore_ali)",
+                "Creature con coda o collo lunghi: il corpo si riconosce anche quando non sta al centro del disegno"],
     "V.0.7.5": ["Creature: le zampe dietro non prendono più il colore della coda, e i piedi non diventano scuri"],
     "V.0.7.4": ["Creature: gli animali con la coda bassa (lupo, volpe) tengono la loro coda; una bozza riuscita male non viene più usata"],
     "V.0.7.3": ["Creature: il controllo dei colori non scarta più pose giuste, quindi meno neuroni sprecati; il pelo ha la stessa tinta in tutte le pose"],

@@ -4,9 +4,11 @@ from __future__ import annotations
 import re
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 Animazione = Literal["fermo", "camminata", "corsa", "salto", "attacco", "tiro", "esultanza"]
+
+from .ali import ha_ali
 
 
 class RichiestaPersonaggio(BaseModel):
@@ -112,8 +114,10 @@ class RisultatoOggetto(BaseModel):
 
 class RichiestaCreatura(BaseModel):
     descrizione: str = Field(..., min_length=3, max_length=1000, description="Un animale a quattro zampe, in italiano o inglese, es. 'cane marrone con muso bianco e collare rosso'")
-    animazione: Literal["fermo", "camminata", "corsa"] = Field("corsa", description="fermo (respira), camminata o corsa (galoppo di profilo, trotto di fronte e di spalle)")
-    angolazioni: Literal[2, 4] = Field(2, description="2 sinistra/destra (il più economico, per giochi visti di lato), 4 fronte/sinistra/destra/retro")
+    animazione: Literal["fermo", "camminata", "corsa", "volo"] = Field("corsa", description="fermo (respira), camminata, corsa (galoppo di profilo, trotto di fronte e di spalle) o volo (solo creature con le ali)")
+    ali: Optional[bool] = Field(None, description="Creatura con le ali (drago, grifone, cavallo alato). Se manca si capisce dalla descrizione")
+    colore_ali: Optional[str] = Field(None, description="Colore delle ali, esadecimale; se manca si prende dalla descrizione ('ali arancioni') o dal colore del corpo")
+    angolazioni: Literal[2, 4] = Field(2, description="2 sinistra/destra (il più economico, per giochi visti di lato), 4 fronte/sinistra/destra/retro (non per le creature con le ali)")
     fotogrammi: Literal[4, 8] = Field(4, description="Fotogrammi per ogni angolazione; 8 è più fluido e costa di più")
     stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi, per una grafica coerente")
     palette: Optional[list[str]] = Field(None, description="Colori esadecimali da rispettare")
@@ -125,6 +129,21 @@ class RichiestaCreatura(BaseModel):
     @classmethod
     def _hex(cls, v):
         return RichiestaPersonaggio._hex(v)
+
+    @field_validator("colore_ali")
+    @classmethod
+    def _hex_ali(cls, v):
+        return _esadecimale(v) if v else None
+
+    @model_validator(mode="after")
+    def _coerente(self):
+        if self.ali is None:
+            self.ali = self.animazione == "volo" or ha_ali(self.descrizione)
+        if self.animazione == "volo" and not self.ali:
+            raise ValueError("per volare servono le ali: togli ali=false o scegli un'altra animazione")
+        if self.ali and self.angolazioni == 4:
+            raise ValueError("le creature con le ali per ora si disegnano solo di lato: usa angolazioni=2")
+        return self
 
 
 class RisultatoCreatura(BaseModel):

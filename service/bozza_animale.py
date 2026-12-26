@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from .ali import Ali, disegna_ala
 from .pose_animali import _SFASA, _ciclo, andatura, fase_di
 
 
@@ -27,6 +28,7 @@ class Pezzi:
     colori: tuple[np.ndarray, np.ndarray]   # colore lungo la zampa, dall'attacco al piede
     bordo: tuple[int, int, int]
     tratto: int
+    dorso: float = 0.0                 # riga della schiena
     coda: Image.Image | None = None    # coda bassa, che scende dietro alle zampe: sta sotto alla coscia
 
 
@@ -49,6 +51,28 @@ def _pezzo_piu_grande(m: np.ndarray) -> np.ndarray:
     return meglio
 
 
+def _trova_zampe(m: np.ndarray, fondo: np.ndarray, alto: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Prima e ultima colonna delle zampe davanti e di quelle dietro. Non conta dove cadono nel disegno: con coda o collo lunghi il corpo non sta al centro."""
+    H, W = m.shape
+    gruppi = [g for g in _gruppi(fondo > H * .82, max(2, W // 60)) if len(g) > W * .012 and fondo[g].max() > H * .86]
+    # sopra a una zampa c'è il corpo; una coda che tocca terra è bassa e sottile
+    gruppi = [g for g in gruppi if np.percentile(fondo[g] - alto[g], 75) > H * .34]
+    if len(gruppi) < 2:
+        return None
+    vuoti = [(int(b[0] - a[-1]), k) for k, (a, b) in enumerate(zip(gruppi, gruppi[1:]))]
+    k = max(vuoti)[1]                                                            # il vuoto più largo è la pancia
+    dav, die = gruppi[:k + 1], gruppi[k + 1:]
+    f0, f1, h0, h1 = int(dav[0][0]), int(dav[-1][-1]), int(die[0][0]), int(die[-1][-1])
+    pancia = float(np.median(fondo[f1 + (h0 - f1) // 4:max(f1 + (h0 - f1) * 3 // 4, f1 + (h0 - f1) // 4 + 1)]))
+    alte = [g for g in _gruppi(fondo > pancia + (H - pancia) * .45, max(2, W // 40)) if len(g) > W * .02]      # la zampa intera, non solo il piede
+    for g in alte:
+        if g[0] <= f1 and g[-1] >= f0 and g[-1] < h0:
+            f0, f1 = min(f0, int(g[0])), max(f1, int(g[-1]))
+        if g[0] <= h1 and g[-1] >= h0 and g[0] > f1:
+            h0 = min(h0, int(g[0]))
+    return f0, f1, h0, h1
+
+
 def smonta(rif: Image.Image) -> Pezzi | None:
     """Separa le zampe dal corpo sul riferimento (animale fermo che guarda a sinistra). None se le zampe non si distinguono."""
     k = min(1.0, LATO / max(rif.size))           # la bozza è solo un punto di partenza: piccola è più veloce
@@ -59,16 +83,16 @@ def smonta(rif: Image.Image) -> Pezzi | None:
     a = a[ys.min():ys.max() + 1, xs.min():xs.max() + 1]; m = a[..., 3] > 100
     H, W = m.shape
     fondo = np.where(m.any(0), H - 1 - m[::-1].argmax(0), 0)                    # contorno di sotto, colonna per colonna
-    pancia = float(np.median(fondo[int(W * .42):int(W * .56)]))
-    if not H * .3 < pancia < H * .92:
+    alto = np.where(m.any(0), m.argmax(0), H)
+    zampe = _trova_zampe(m, fondo, alto)
+    if zampe is None:
         return None
-    gambe = [g for g in _gruppi(fondo > pancia + (H - pancia) * .45, max(2, W // 40)) if len(g) > W * .02]
-    dav = [g for g in gambe if g.mean() < W * .5]; die = [g for g in gambe if g.mean() >= W * .5]
-    die = [g for g in die if fondo[g].max() > H * .86]        # una coda che pende non arriva a terra
-    if not dav or not die:
-        return None
-    f0, f1, h0 = int(dav[0][0]), int(dav[-1][-1]), int(die[0][0])
+    f0, f1, h0, h1 = zampe
     if h0 - f1 < W * .08:
+        return None
+    mezzo = slice(f1 + int((h0 - f1) * .25), max(f1 + int((h0 - f1) * .75), f1 + int((h0 - f1) * .25) + 1))
+    pancia = float(np.median(fondo[mezzo]))
+    if not H * .3 < pancia < H * .92:
         return None
     # righe a cui tagliare: dove la pancia incontra le zampe
     scarto = max(2, W // 60)
@@ -76,23 +100,23 @@ def smonta(rif: Image.Image) -> Pezzi | None:
     libere = fondo[f1 + scarto:h0]
     taglio_p = float(min(np.percentile(libere, 8), pancia)) if len(libere) else pancia
     taglio_d = min(taglio_d, pancia + H * .08)
-    alto = np.where(m.any(0), m.argmax(0), H)
-    dorso = float(np.median(alto[int(W * .42):int(W * .56)]))
+    dorso = float(np.median(alto[mezzo]))
     spesso = pancia - dorso
     riga = int(pancia + (H - pancia) * .55)
     tratti = [t for t in _gruppi(m[riga], 1) if len(t) > W * .015]
-    td = [t for t in tratti if t.mean() < W * .5]; tp = [t for t in tratti if t.mean() >= W * .5]
+    meta = (f1 + h0) / 2
+    td = [t for t in tratti if t.mean() < meta and t[-1] >= f0 - W * .03]; tp = [t for t in tratti if t.mean() >= meta and t[0] <= h1 + W * .01]
     if not td or not tp:
         return None
     dietro = np.flatnonzero(m[int(min(H - 1, taglio_p + spesso * .1))])[-1]     # la natica, sotto la coda
     # coda bassa (lupo, volpe): oltre il retro delle zampe c'è ancora figura. La natica è lì, non sulla punta della coda
-    retro = int(np.flatnonzero(m[int(H - (H - pancia) * .30):].any(0) & (np.arange(W) <= die[-1][-1]))[-1])
+    retro = int(np.flatnonzero(m[int(H - (H - pancia) * .30):].any(0) & (np.arange(W) <= h1))[-1])
     coda_bassa = dietro > retro + W * .06
     if coda_bassa:
         dietro = retro
     sx = float(np.mean([t.mean() for t in td])) if len(td) > 1 else float((td[0][0] + td[0][-1]) / 2)
     U = (dietro - sx) / 1.24
-    if U < W * .2:
+    if U < W * .14:
         return None
     # una sola macchia può contenere due zampe affiancate
     largo = lambda t: min(min(len(x) for x in t), U * .17)
@@ -130,7 +154,7 @@ def smonta(rif: Image.Image) -> Pezzi | None:
     ld, lp = largo(td), largo(tp)
     sy, ay = taglio_d - spesso * .30, taglio_p - spesso * .18
     return Pezzi(Image.fromarray(c), (sx, sy), (float(ax), ay), float(H), (float(min(ld, 1.2 * lp)), float(min(lp, 1.3 * ld))),
-                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, retro + 2 if coda_bassa else W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)), coda)
+                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, retro + 2 if coda_bassa else W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)), dorso, coda)
 
 
 def _piega(im: Image.Image, x0: float, x1: float, dy: float) -> Image.Image:
@@ -143,15 +167,16 @@ def _piega(im: Image.Image, x0: float, x1: float, dy: float) -> Image.Image:
     return Image.fromarray(out)
 
 
-def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Image, dict]:
+def bozza(p: Pezzi, animazione: str, indice: int, totale: int, ali: Ali | None = None) -> tuple[Image.Image, dict]:
     """L'animale nella posa richiesta, di profilo verso sinistra. Stessi valori di ritorno del manichino."""
     passo = andatura(animazione, "sinistra"); fase = fase_di(animazione, "sinistra", indice, totale)
     onda = math.tau * fase
-    inclina = 7 * math.sin(onda) if passo == "galoppo" else 0.0
+    inclina = 7 * math.sin(onda) if passo == "galoppo" else 4 + 3 * math.sin(onda) if passo == "volo" else 0.0
     volo = .10 * max(0.0, math.cos(2 * onda)) if passo == "galoppo" else 0.0
     U = math.dist(p.spalla, p.anca)
     W, H = p.corpo.size
-    mg = int(max(W, H) * .5)
+    Ua = max(U, min(1.6 * U, .40 * W))                                   # apertura delle ali: conta la lunghezza di tutto l'animale, non solo del busto
+    mg = int(max(max(W, H) * .5, Ua * 1.75 if ali else 0))
     tela = Image.new("RGBA", (W + 2 * mg, H + 2 * mg)); tela.paste(p.corpo, (mg, mg))
     coda = None
     if p.coda is not None:
@@ -211,12 +236,23 @@ def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Im
                     rr -= p.tratto * .5; c = tuple(int(v * scurisci) for v in col[min(23, int(t * 24))])
                     d.ellipse(((x - rr) * k, (y - rr) * k, (x + rr) * k, (y + rr) * k), fill=(*c, 255))
         return im.resize(tela.size, Image.LANCZOS)
-    out = disegna(zampe[False], .74)
+    if ali:
+        aperte = fase if passo == "volo" else None
+        dorso = p.dorso + .05 * (p.spalla[1] - p.dorso)
+        attacco, fine = gira((p.spalla[0] + .14 * U, dorso + .10 * U)), gira((p.spalla[0] + .82 * U, dorso + .07 * U))
+        out = Image.new("RGBA", tela.size)
+        if aperte is not None:                                          # chiusa, l'ala lontana è nascosta dal corpo
+            out = disegna_ala(tela.size, attacco + [-.06 * U, -.02 * U], fine, Ua, ali, aperte, False, p.bordo, p.tratto, r)
+        out.alpha_composite(disegna(zampe[False], .74))
+    else:
+        out = disegna(zampe[False], .74)
     if coda is not None:
         out.alpha_composite(coda)
     out.alpha_composite(disegna(zampe[True], 1, solo_bordo=True))       # il contorno sta sotto al corpo, il pelo sopra: nessun cerchio all'attacco
     out.alpha_composite(tela)
     out.alpha_composite(disegna(zampe[True], 1, senza_bordo=True))
+    if ali:
+        out.alpha_composite(disegna_ala(tela.size, attacco, fine, Ua, ali, aperte, True, p.bordo, p.tratto, r))
     # contorno unico attorno a tutta la figura, anche dove il corpo è stato tagliato
     al = out.getchannel("A").point(lambda v: 255 if v > 110 else 0)
     dentro = al.filter(ImageFilter.MinFilter(2 * (p.tratto // 2) + 1 if p.tratto > 2 else 3))
@@ -224,6 +260,9 @@ def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Im
     b[orlo] = (*p.bordo, 255); b[np.asarray(al) == 0] = 0
     out = Image.fromarray(b)
     bb = out.getbbox(); fig = out.crop(bb)
+    if passo == "volo":                                                  # in aria: il corpo resta alla sua quota anche quando le ali scendono sotto i piedi
+        terra = cy + 1.15 * Ua + .07 * U * math.sin(onda - .6)
+        return fig, {"unita": U, "sollevato": max(0.0, terra - bb[3]) / fig.height, "centro_x": (cx - bb[0]) / fig.width}
     return fig, {"unita": U, "sollevato": volo * U / fig.height, "centro_x": (cx - bb[0]) / fig.width}
 
 

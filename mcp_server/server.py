@@ -129,7 +129,7 @@ def generate_background(
 
 
 @mcp.tool(description=(
-    "Genera un animale a quattro zampe (cane, lupo, gatto, cavallo…) come foglio sprite animato, con un modello di immagini vero. "
+    "Genera un animale a quattro zampe (cane, lupo, gatto, cavallo…) o una creatura con le ali (drago, grifone) come foglio sprite animato, con un modello di immagini vero. "
     "Restituisce il foglio PNG (righe = angolazioni, colonne = fotogrammi), l'anteprima e il JSON con celle, ancora, fps e pixel_per_ciclo "
     "(di quanto far avanzare l'animale perché le zampe non pattinino). Per le persone usa generate_character."
 ))
@@ -143,12 +143,14 @@ def generate_creature(
     seed: int | None = None,
     riferimento_stile: str | None = None,
     cella: int = 256,
+    colore_ali: str | None = None,
 ) -> list:
-    """descrizione: es. 'cane marrone con muso bianco e collare rosso'. animazione: fermo | camminata | corsa. angolazioni: 2 (sinistra/destra) o 4.
+    """descrizione: es. 'cane marrone con muso bianco e collare rosso'. animazione: fermo | camminata | corsa | volo (solo con le ali). angolazioni: 2 (sinistra/destra) o 4 (non con le ali).
+    colore_ali: esadecimale; se manca si capisce dalla descrizione.
     fotogrammi: 4 o 8. stile, palette, seed, riferimento_stile: come per i personaggi. cella: lato in px."""
     try:
         r = _genera_creatura(RichiestaCreatura(descrizione=descrizione, animazione=animazione, angolazioni=angolazioni, fotogrammi=fotogrammi, stile=stile,
-                                               palette=palette, seed=seed, riferimento_stile=riferimento_stile, cella=cella))
+                                               palette=palette, seed=seed, riferimento_stile=riferimento_stile, cella=cella, colore_ali=colore_ali))
     except (QuotaEsaurita, PianoNonGratuito) as e:
         return [f"STOP — {e}"]
     except Exception as e:

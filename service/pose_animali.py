@@ -22,11 +22,13 @@ _CICLI = {
     # galoppo: 0 raccolto in volo, .25 spinta delle zampe dietro, .5 disteso in volo, .75 appoggio davanti
     "galoppo": {"davanti": [(0, -34, 44), (.14, 8, 84), (.25, 42, 48), (.5, 62, 6), (.75, 4, 3), (.88, -30, 12), (1, -34, 44)],
                 "dietro": [(0, 66, 58), (.14, 42, 52), (.25, 14, 48), (.5, -46, 16), (.62, -26, 60), (.75, 16, 96), (.88, 52, 84), (1, 66, 58)]},
+    # volo: zampe raccolte sotto al petto davanti, distese indietro dietro; oscillano appena
+    "volo": {"davanti": [(0, 26, 92), (.5, 16, 104), (1, 26, 92)], "dietro": [(0, -22, 34), (.5, -32, 46), (1, -22, 34)]},
 }
 # sfasamento di ogni zampa: dietro vicina, dietro lontana, davanti vicina, davanti lontana (vicina = quella dal lato della camera)
-_SFASA = {"camminata": (0, .5, .75, .25), "trotto": (0, .5, .5, 0), "galoppo": (.03, -.05, .03, -.06)}
+_SFASA = {"camminata": (0, .5, .75, .25), "trotto": (0, .5, .5, 0), "galoppo": (.03, -.05, .03, -.06), "volo": (0, -.12, 0, -.12)}
 _FERMO = {"davanti": (3, 2), "dietro": (22, 58)}
-ANDATURA = {"camminata": "camminata", "corsa": "galoppo", "fermo": "fermo"}
+ANDATURA = {"camminata": "camminata", "corsa": "galoppo", "volo": "volo", "fermo": "fermo"}
 
 
 @dataclass(frozen=True)

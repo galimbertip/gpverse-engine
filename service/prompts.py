@@ -442,6 +442,7 @@ SISTEMA_TRADUZIONE_CREATURA = (
     "Do not invent new details, no action, no place. Answer with the description only, one line, no quotes, no preface."
 )
 _IT_EN_CREATURE = {
+    "drago": "dragon", "grifone": "griffin", "cavallo alato": "winged horse", "ali": "wings", "corna": "horns", "arancioni": "orange", "squame": "scales",
     "cane": "dog", "cagnolino": "small dog", "cucciolo": "puppy", "pastore tedesco": "german shepherd dog", "bassotto": "dachshund dog", "lupo": "wolf", "gatto": "cat", "cavallo": "horse",
     "volpe": "fox", "leone": "lion", "tigre": "tiger", "orso": "bear", "pelo": "fur", "corto": "short", "lungo": "long", "marrone": "brown", "nero": "black", "nera": "black",
     "bianco": "white", "bianca": "white", "bianche": "white", "bianchi": "white", "grigio": "gray", "grigia": "gray", "rosso": "red", "rossa": "red", "blu": "blue", "giallo": "yellow",
@@ -466,6 +467,7 @@ _ANDATURE = {
     "fermo": "standing still on four straight legs",
     "camminata": "calm walk, each paw lifted in turn",
     "trotto": "lively trot, one front paw and the opposite hind paw lifted together",
+    "volo": "flying: wings beating up and down, front legs tucked under the chest, hind legs trailing behind, no paw touches any ground",
     "galoppo": "full-speed gallop: body gathered with all four paws tucked under the belly, push from the hind legs, body fully stretched in the air, landing on the front legs",
 }
 
@@ -478,27 +480,31 @@ def _sfondo_creatura(chiave: str) -> str:
     return sfondo(chiave).replace("the character itself", "the animal itself")
 
 
-def prompt_creatura_riferimento(descr_en: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool) -> str:
+def prompt_creatura_riferimento(descr_en: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool, ali: bool = False, squame: bool = False) -> str:
     return " ".join(x for x in [
         "Use only the art style of image 0, not its subject." if con_stile_ref else "",
         f"Full body game sprite of one animal: {descr_en}.", QUATTRO_ZAMPE + ".",
         f"Camera angle: {_VISTE_CREATURA['sinistra']}. It stands still on four straight legs, mouth closed, the four legs separated with clear gaps between them, the belly clearly visible above the ground, "
         "the whole animal from nose to tail tip inside the image with a wide empty margin.",
-        "Short clean fur drawn with smooth simple edges, no loose hairs.",
+        "The back is a bare smooth line from neck to tail with nothing attached to it, like a big ground-walking reptile or a plain horse; the tail is held low behind the body." if ali else "",
+        "Smooth clean scales drawn with simple edges, clawed feet." if squame else "Short clean fur drawn with smooth simple edges, no loose hairs.",
         _stile_creatura(stile) + ".", palette_testo(palette) + "." if palette else "", _sfondo_creatura(chiave) + ".",
     ] if x)
 
 
-def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, vista: str, passo: str, quante: int, chiave: str, con_stile_ref: bool, bozza: bool = False) -> str:
+def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, vista: str, passo: str, quante: int, chiave: str, con_stile_ref: bool, bozza: bool = False, ali: bool = False, squame: bool = False) -> str:
     """image 0 = le sagome guida, nella stessa disposizione del foglio; image 1 = l'animale; image 2 = lo stile.
     La guida va per prima: il modello parte dalla prima immagine, e se è l'animale fermo ne ricopia le zampe."""
     dove = {1: "", 2: " side by side", 4: " in a 2 by 2 grid"}[quante]
+    piedi = "real clawed feet with toes" if squame else "real paws with toes"
+    pelle = "scales" if squame else "fur"
     if bozza:
         inizio = [
             f"Image 0 is a rough draft of {'one pose' if quante == 1 else f'{quante} poses'} of the same animal{dove}, with crudely sketched legs. Redraw it as clean finished final art ({descr_en}): "
             "same place, same size and exactly the same pose, each of the four legs stays exactly where the draft has it, with the same bend.",
-            "Only improve the drawing of the legs: natural muscular thighs and shoulders that blend smoothly into the body, slim lower legs, real paws with toes instead of round stumps, no seams, no gaps. "
-            "Head, face, ears, tail and markings stay as in the draft; image 1 shows how the finished paws and fur look.",
+            f"Only improve the drawing of the legs{' and wings' if ali else ''}: natural muscular thighs and shoulders that blend smoothly into the body, slim lower legs, {piedi} instead of round stumps, no seams, no gaps. "
+            f"Head, face, ears, tail and markings stay as in the draft; image 1 shows how the finished {'feet' if squame else 'paws'} and {pelle} look.",
+            "The wings are part of the animal: keep both wings of the draft, same size, same angle, same color, joined to the back at the shoulder, with a strong arm bone and a finely drawn surface. Image 1 shows the animal before it got its wings." if ali else "",
         ]
     else:
         inizio = [

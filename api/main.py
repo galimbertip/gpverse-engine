@@ -171,8 +171,9 @@ async def api_generate_creature(req: RichiestaCreatura, file_inclusi: bool = Tru
 
 
 @app.get("/v1/stima_creatura", summary="Neuroni stimati per una creatura")
-def stima_creatura(animazione: Literal["fermo", "camminata", "corsa"] = "corsa", angolazioni: Literal["2", "4"] = "2", fotogrammi: Literal["4", "8"] = "4"):
-    return {"stima": stima_neuroni_creatura(RichiestaCreatura(descrizione="stima", animazione=animazione, angolazioni=int(angolazioni), fotogrammi=int(fotogrammi)))}
+def stima_creatura(animazione: Literal["fermo", "camminata", "corsa", "volo"] = "corsa", angolazioni: Literal["2", "4"] = "2", fotogrammi: Literal["4", "8"] = "4", ali: bool = False):
+    ali = ali or animazione == "volo"
+    return {"stima": stima_neuroni_creatura(RichiestaCreatura(descrizione="stima", animazione=animazione, ali=ali, angolazioni=2 if ali else int(angolazioni), fotogrammi=int(fotogrammi)))}
 
 
 @app.post("/v1/generate_ui_kit", response_model=RisultatoKit, summary="Genera un kit di interfaccia: HTML, CSS, componenti SVG/PNG e icone (zero neuroni)",

@@ -58,13 +58,14 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 Costo: stima dal listino Cloudflare (104,20 neuroni per megapixel, minimo 1 megapixel per immagine; 21,48 per megapixel di riferimento).
 
 ### generate_creature
-Animali a quattro zampe come foglio sprite animato.
+Animali a quattro zampe e creature con le ali (drago, grifone, cavallo alato) come foglio sprite animato.
 
 | Parametro | Valori |
 |---|---|
 | `descrizione` | un animale: `cane marrone con muso bianco e collare rosso` |
-| `animazione` | `fermo` (respira), `camminata`, `corsa` (galoppo di lato, trotto di fronte e di spalle) |
-| `angolazioni` | 2 (sinistra/destra) o 4 (fronte/sinistra/destra/retro) |
+| `animazione` | `fermo` (respira), `camminata`, `corsa` (galoppo di lato, trotto di fronte e di spalle), `volo` (solo con le ali) |
+| `ali`, `colore_ali` | si capiscono dalla descrizione (`drago rosso con ali arancioni`) o si indicano a mano |
+| `angolazioni` | 2 (sinistra/destra) o 4 (fronte/sinistra/destra/retro; non con le ali) |
 | `fotogrammi` | 4 o 8 |
 | `stile`, `palette`, `seed`, `riferimento_stile`, `cella` | come per i personaggi |
 

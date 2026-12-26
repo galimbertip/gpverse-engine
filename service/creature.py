@@ -18,6 +18,7 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug, _su_fondo
+from .ali import ha_squame, scegli_ali, togli_ali
 from .bozza_animale import bozza, fedelta, smonta
 from .config import CONFIG
 from .imaging import _tieni_figura_principale, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna
@@ -30,7 +31,7 @@ from .ritocchi import colori_estranei
 RIF_W, RIF_H = 1024, 768
 CELLA = 512
 MAX_RIFACIMENTI = 3
-FPS = {"fermo": 5, "camminata": 7, "corsa": 11}
+FPS = {"fermo": 5, "camminata": 7, "corsa": 11, "volo": 8}
 VISTE_CREATURA = {2: [("sinistra", None), ("destra", "sinistra")], 4: [("fronte", None), ("sinistra", None), ("destra", "sinistra"), ("retro", None)]}
 BOZZA_FEDELE = 0.94       # dalla pancia in su la bozza deve coincidere con il riferimento: 0,97-1,00 se smontata bene, 0,91 nel lupo senza coda del 26/12
 SOMIGLIANZA_MINIMA = {True: 0.72, False: 0.38}     # con la bozza (è l'animale stesso) e con il manichino: sotto, la posa disegnata non ha niente a che fare con quella chiesta
@@ -50,11 +51,13 @@ def stima_neuroni_creatura(r: RichiestaCreatura) -> float:
     stile = [(500, 500)] if r.riferimento_stile else []
     tot = costo_testo(len(SISTEMA_TRADUZIONE_CREATURA) + len(r.descrizione), 150) + costo_klein4b(RIF_W, RIF_H, stile)
     for v, specchio in VISTE_CREATURA[r.angolazioni]:
-        if specchio or (r.animazione == "fermo" and v == "sinistra"):
+        if specchio or (r.animazione == "fermo" and v == "sinistra" and not r.ali):
             continue
         for g in _gruppi(_da_disegnare(r.animazione, v, r.fotogrammi)):
             c, h = griglia(len(g))
             tot += costo_klein4b(c * CELLA, h * CELLA, [(500, 375), (500, 500)] + stile)
+    if r.ali:
+        tot += costo_klein4b(RIF_W, RIF_H, stile)                              # margine: riferimento da rifare
     if r.animazione != "fermo":
         tot += 2 * costo_klein4b(CELLA, CELLA, [(500, 375), (500, 500)])      # margine: due pose rifatte
     return round(tot, 1)
@@ -147,6 +150,21 @@ def intona(f: Image.Image, rif: Image.Image) -> Image.Image:
     return Image.fromarray(x)
 
 
+def schiena_occupata(p) -> bool:
+    """Il modello ha disegnato le ali lo stesso: sopra al busto c'è molto più di una schiena."""
+    a = np.asarray(p.corpo.getchannel("A")) > 100
+    z = a[:, int(p.spalla[0] + .25 * (p.anca[0] - p.spalla[0])):int(p.anca[0])]
+    spesso = z.sum(0)
+    return bool(np.percentile(spesso, 75) > .95 * (p.anca[0] - p.spalla[0]))
+
+
+def _colore_corpo(p) -> tuple[int, int, int]:
+    """Colore del fianco, tra spalla e anca."""
+    x0, x1 = int(p.spalla[0]), int(p.anca[0]); y = int((p.dorso + p.spalla[1]) / 2); h = max(4, int((p.spalla[1] - p.dorso) * .35))
+    a = np.asarray(p.corpo)[max(0, y - h):y + h, x0:x1]; a = a[..., :3][a[..., 3] > 200]
+    return tuple(int(v) for v in np.median(a, axis=0)) if len(a) else (150, 110, 70)
+
+
 def _colore_pelo(rif: Image.Image) -> tuple[int, int, int]:
     W, H = rif.size
     a = np.asarray(rif.crop((int(W * .4), 0, int(W * .65), int(H * .6)))); a = a[..., :3][a[..., 3] > 200]
@@ -157,20 +175,19 @@ def _vuota(f: Image.Image, area_cella: float) -> bool:
     return (np.asarray(f.getchannel("A")) > 100).sum() < area_cella * .025
 
 
-def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], rif: Image.Image, vista: str, area_cella: float = CELLA * CELLA, ferme: list[int] = (), con_bozza: bool = False) -> dict[int, list[str]]:
+def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], basi: list[Image.Image], vista: str, area_cella: float = CELLA * CELLA, ferme: list[int] = (), con_bozza: bool = False) -> dict[int, list[str]]:
     d: dict[int, list[str]] = {}
     fermi, estranei = fotogrammi_fermi(frames, guide), colori_estranei(frames)
-    base = _colore_medio(rif)
-    for i, (f, g) in enumerate(zip(frames, guide)):
+    for i, (f, g, rif) in enumerate(zip(frames, guide, basi)):
         x = []
         if _vuota(f, area_cella):
             x.append("figura assente")
         else:
-            if vista == "sinistra" and troppe_zampe(f):
+            if vista == "sinistra" and troppe_zampe(f) and not troppe_zampe(g):
                 x.append("troppe zampe")
             if somiglianza(f, g) < SOMIGLIANZA_MINIMA[con_bozza]:
                 x.append("posa diversa dalla guida")
-            if vista == "sinistra" and np.abs(_colore_medio(f) - base).max() > 45:
+            if vista == "sinistra" and np.abs(_colore_medio(f) - _colore_medio(rif)).max() > 45:
                 x.append("colori diversi dal riferimento")
             elif vista == "sinistra" and colore_perso(f, rif):
                 x.append("manca un colore del riferimento")
@@ -205,23 +222,32 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
     descr_en = _traduci(fornitore, req.descrizione, log)
     chiave = scegli_chiave(req.descrizione, descr_en); colore = CHIAVI[chiave][1]
     stile_ref = _carica_immagine(req.riferimento_stile) if req.riferimento_stile else None
-    p_rif = prompt_creatura_riferimento(descr_en, req.stile, req.palette, chiave, stile_ref is not None)
-    g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
-    neuroni += g.neuroni
-    g.immagine.save(grezzi / "riferimento.jpg", quality=92)
-    rif, metodo = scontorna(g.immagine, chiave=colore)
-    rif = ritaglia(rif)
-    if _vuota(rif, CELLA * CELLA):
-        raise RuntimeError("Il modello non ha disegnato l'animale: riprova con un altro seed o una descrizione più semplice.")
-    fermo, _ = manichino("fermo", "sinistra", 0, 1)
-    rif_girato = guarda_a_destra(rif, fermo)
-    if rif_girato:
-        rif = ImageOps.mirror(rif)
-    corpo = misura_corpo(rif)
-    pezzi = smonta(rif) if req.animazione != "fermo" else None
-    if pezzi is not None and fedelta(pezzi, rif) < BOZZA_FEDELE:
-        pezzi = None                                    # smontato male (coda, natica o zampe scambiate): meglio la sagoma che una bozza deforme
+    squame = ha_squame(f"{req.descrizione} {descr_en}")
+    p_rif = prompt_creatura_riferimento(togli_ali(descr_en) if req.ali else descr_en, req.stile, req.palette, chiave, stile_ref is not None, req.ali, squame)
+    for tentativo in range(2 if req.ali else 1):               # senza un corpo ben smontato le ali non si possono attaccare: si riprova una volta
+        if tentativo:
+            log.append("riferimento rifatto: corpo non leggibile o con le ali già disegnate")
+        g = fornitore.genera(p_rif, RIF_W, RIF_H, seed + 50 * tentativo, [stile_ref] if stile_ref is not None else None)
+        neuroni += g.neuroni
+        g.immagine.save(grezzi / "riferimento.jpg", quality=92)
+        rif, metodo = scontorna(g.immagine, chiave=colore)
+        rif = ritaglia(rif)
+        if _vuota(rif, CELLA * CELLA):
+            raise RuntimeError("Il modello non ha disegnato l'animale: riprova con un altro seed o una descrizione più semplice.")
+        fermo, _ = manichino("fermo", "sinistra", 0, 1)
+        rif_girato = guarda_a_destra(rif, fermo)
+        if rif_girato:
+            rif = ImageOps.mirror(rif)
+        corpo = misura_corpo(rif)
+        pezzi = smonta(rif) if req.animazione != "fermo" or req.ali else None
+        if pezzi is not None and fedelta(pezzi, rif) < BOZZA_FEDELE:
+            pezzi = None                                    # smontato male (coda, natica o zampe scambiate): meglio la sagoma che una bozza deforme
+        if not req.ali or (pezzi is not None and not schiena_occupata(pezzi)):
+            break
+    else:
+        raise RuntimeError("Il corpo della creatura non si legge bene, quindi le ali non si possono attaccare: riprova con un altro seed o una descrizione più semplice.")
     pelo = _colore_pelo(rif)
+    ali = scegli_ali(f"{req.descrizione} {descr_en}", _colore_corpo(pezzi), req.colore_ali) if req.ali else None
 
     # 2. pose
     n = req.fotogrammi
@@ -234,16 +260,17 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
             continue
         indici = _da_disegnare(req.animazione, vista, n)
         con_bozza = vista == "sinistra" and pezzi is not None
-        guide, infos = zip(*(bozza(pezzi, req.animazione, i, n) if con_bozza else manichino(req.animazione, vista, i, n, UNITA, corpo, pelo=pelo) for i in indici))
+        guide, infos = zip(*(bozza(pezzi, req.animazione, i, n, ali) if con_bozza else manichino(req.animazione, vista, i, n, UNITA, corpo, pelo=pelo) for i in indici))
         info: dict = {"andatura": andatura(req.animazione, vista), "guida": "bozza con l'animale" if con_bozza else "sagoma"}
-        if req.animazione == "fermo" and vista == "sinistra":
+        basi = list(guide) if ali else [rif] * len(guide)            # con le ali i colori si confrontano con la bozza: il riferimento non le ha
+        if req.animazione == "fermo" and vista == "sinistra" and not ali:
             frames = [rif]; info["disegno"] = "riferimento"
         else:
             frames = []
             for k, gr in enumerate(_gruppi(indici)):
                 guida = disponi([(guide[indici.index(i)], infos[indici.index(i)]) for i in gr], colore, CELLA)
                 guida.save(grezzi / f"guida_{vista}_{k}.png")
-                p = prompts[vista] = prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], len(gr), chiave, stile_ref is not None, con_bozza)
+                p = prompts[vista] = prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], len(gr), chiave, stile_ref is not None, con_bozza, bool(ali), squame)
                 r = fornitore.genera(p, guida.width, guida.height, seed + 1 + k, [guida, *refs])
                 neuroni += r.neuroni
                 r.immagine.save(grezzi / f"pose_{vista}_{k}.jpg", quality=92)
@@ -252,12 +279,12 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 girati = [i for i, f in enumerate(frames) if guarda_a_destra(f, guide[i])]
                 frames = [ImageOps.mirror(f) if i in girati else f for i, f in enumerate(frames)]
                 info["specchiati"] = girati
-            frames = [intona(f, rif) for f in frames]              # prima dei controlli: una tinta un po' spenta non è un difetto
+            frames = [intona(f, b) for f, b in zip(frames, basi)]              # prima dei controlli: una tinta un po' spenta non è un difetto
             # 3. le pose sbagliate si rifanno da sole, al massimo tre per lavoro; se non migliorano resta il disegno di prima
             def controlla(fr):
                 pieni = all(not _vuota(f, CELLA * CELLA) for f in fr)
                 ferme = zampe_da_fermo(fr, list(zip(guide, infos)), rif, corpo, UNITA) if vista == "sinistra" and req.animazione == "corsa" and pieni and not con_bozza else []
-                return difetti_pose(fr, guide, rif, vista, ferme=ferme, con_bozza=con_bozza)
+                return difetti_pose(fr, guide, basi, vista, ferme=ferme, con_bozza=con_bozza)
             difetti = controlla(frames)
             info["difetti_prima"] = {str(i): x for i, x in difetti.items()}
             for i in sorted(difetti, key=lambda j: -len(difetti[j])):
@@ -266,7 +293,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 rifatti += 1
                 guida = disponi([(guide[i], infos[i])], colore, CELLA)
                 try:
-                    r = fornitore.genera(prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], 1, chiave, stile_ref is not None, con_bozza),
+                    r = fornitore.genera(prompt_creatura_pose(descr_en, req.stile, req.palette, vista, info["andatura"], 1, chiave, stile_ref is not None, con_bozza, bool(ali), squame),
                                          CELLA, CELLA, seed + 100 + i, [guida, *refs])
                 except QuotaEsaurita:
                     finita = True; log.append("controllo interrotto: quota gratuita finita"); break
@@ -277,7 +304,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
                 f = ritaglia(scontorna(r.immagine, chiave=colore)[0])
                 if vista == "sinistra" and guarda_a_destra(f, guide[i]):
                     f = ImageOps.mirror(f)
-                f = intona(f, rif)
+                f = intona(f, basi[i])
                 prova = frames[:i] + [f] + frames[i + 1:]
                 dopo = controlla(prova)
                 if len(dopo.get(i, [])) < len(difetti[i]):
@@ -320,7 +347,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
     gif[0].save(gp, save_all=True, append_images=gif[1:], duration=int(1000 / fps), loop=0, disposal=2)
     files["anteprima_gif"] = FileAsset(percorso=str(gp), url=f"/output/{job}/anteprima.gif", larghezza=gif[0].width, altezza=gif[0].height, byte=gp.stat().st_size, tipo="image/gif")
     # quanto avanza in un ciclo: con questo valore le zampe non pattinano sul terreno
-    passo = {"fermo": 0, "camminata": 1.15, "corsa": 3.0}[req.animazione] * UNITA * inf["scala"]
+    passo = {"fermo": 0, "camminata": 1.15, "corsa": 3.0, "volo": 3.4}[req.animazione] * UNITA * inf["scala"]
     meta = {
         "servizio": NOME, "versione": VERSIONE, "firma": FIRMA, "firma_codificata": FIRMA_CODIFICATA,
         "tipo": "creatura", "id": job, "creato": datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -331,9 +358,9 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
         "animazione": {"nome": req.animazione, "fotogrammi": n, "fps": fps, "ciclo": True, "pixel_per_ciclo": round(passo)},
         "angolazioni": [{"nome": v, "riga": i, "specchiata_da": s} for i, (v, s) in enumerate(VISTE_CREATURA[req.angolazioni])],
         "fotogrammi": [{"angolazione": v, "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r, v in enumerate(ordine) for f in range(n)],
-        "uso": "L'ancora è il punto a terra sotto il centro del corpo. Fai avanzare l'animale di `animazione.pixel_per_ciclo` pixel per ogni ciclo di fotogrammi.",
+        "uso": ("In volo la quota la decide il gioco: l'ancora è un punto fisso sotto al corpo, il movimento su e giù del battito è già nei fotogrammi. " if req.animazione == "volo" else "") + "L'ancora è il punto a terra sotto il centro del corpo. Fai avanzare l'animale di `animazione.pixel_per_ciclo` pixel per ogni ciclo di fotogrammi.",
         "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": g.modello, "prompt_riferimento": p_rif, "prompt_pose": prompts, "scontorno": metodo, "fondo": chiave,
-                        "riferimento_specchiato": rif_girato, "proporzioni": {"zampa": corpo.zampa, "torace": corpo.torace}, "controlli": controlli,
+                        "riferimento_specchiato": rif_girato, "proporzioni": {"zampa": corpo.zampa, "torace": corpo.torace}, "controlli": controlli, "ali": {"membrana": ali.membrana, "piume": ali.piume} if ali else None,
                         "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
     }
     jp = out / "sprite_sheet.json"

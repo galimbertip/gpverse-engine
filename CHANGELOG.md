@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.8.0 — 2026-12-26
+Creature con le ali. Da provare con il modello vero.
+- animazione `volo`: quattro o otto fotogrammi di battito, zampe raccolte, corpo che sale quando le ali scendono
+- ali a membrana (draghi) o di piume (grifoni, cavalli alati); chiuse sul dorso quando la creatura cammina, corre o sta ferma
+- `colore_ali`, oppure il colore si legge dalla descrizione; solo vista di lato
+- zampe riconosciute anche con coda o collo lunghi
+
 ## V.0.7.5 — 2026-12-26
 Dalla seconda prova del lupo, riuscita al primo colpo: fascia scura sulla coscia e piedi dietro quasi neri.
 - il colore delle zampe dietro si misura senza la coda bassa
