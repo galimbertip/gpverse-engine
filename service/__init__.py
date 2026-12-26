@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.11.3"
+VERSIONE = "V.0.11.4"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,7 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.11.4": ["Due icone nuove per la musica: vinile, microfono"],
     "V.0.11.3": ["Quattro icone nuove per le app: benzina, salvadanaio, ricevuta, andamento"],
     "V.0.11.2": ["Tiro ed esultanza: una gamba tesa non viene più scambiata per un errore, spariscono le strisce a terra, il numero di maglia non si perde nella traduzione. Meno rifacimenti, quindi meno neuroni"],
     "V.0.11.1": ["Tiro senza pallone disegnato; numero di maglia mai al contrario; riconosciuta e rifatta la barba mancante; i fotogrammi rifatti di tiro ed esultanza non camminano più"],

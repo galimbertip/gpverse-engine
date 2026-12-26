@@ -192,5 +192,5 @@ def test_la_gamba_tesa_non_e_un_errore():
 
 def test_icone_per_le_app():
     from service.icone import trova_icona
-    for parola, nome in (("distributore", "benzina"), ("piggy", "salvadanaio"), ("scontrino", "ricevuta"), ("trend", "andamento"), ("grafico", "classifica"), ("shop", "carrello")):
+    for parola, nome in (("distributore", "benzina"), ("piggy", "salvadanaio"), ("scontrino", "ricevuta"), ("dj", "vinile"), ("karaoke", "microfono"), ("salva", "salva"), ("trend", "andamento"), ("grafico", "classifica"), ("shop", "carrello")):
         assert trova_icona(parola) == nome

@@ -91,6 +91,8 @@ ICONE: dict[str, dict] = {
     "salvadanaio": {"f": "M4.6 9.6C6 6.9 8.8 5.6 12 5.6c.9 0 1.7.1 2.5.3L18 3.8l.1 3.9c1 .8 1.7 1.7 2.1 2.8h1.6v4.6h-2c-.6 1-1.3 1.7-2.3 2.4v3h-3.6v-1.7a13 13 0 0 1-4.2 0v1.7H6.1v-3.2C4.3 16 3.5 14.3 3.5 12.4c0-1 .4-2 1.1-2.8Z", "l": "M9.300 8.900c1.500-.5 3.100-.5 4.500-.1M3.500 12.300C2.300 12 1.800 11 2.200 9.800", "b": _cerchio(16.6, 10.6, .25), "s": "maialino risparmi risparmio piggy savings"},
     "ricevuta": {"f": "M5 3.500l2.300 1.500 2.300-1.500L12 5l2.400-1.500L16.700 5 19 3.500v17L16.700 19l-2.300 1.500L12 19l-2.400 1.500L7.300 19 5 20.500Z", "l": "M8.500 9.300h7M8.500 12.300h7M8.500 15.300h4", "s": "scontrino movimenti spese fattura receipt bill"},
     "andamento": {"f": "M4 20V16.500l5-5 3.500 3.500 7.500-8V20Z", "l": "M15 6.500h5.200v5.200", "s": "grafici crescita trend chart"},
+    "vinile": {"f": _cerchio(12, 12, 9), "l": "M6.6 12A5.4 5.4 0 0 1 12 6.6M17.4 12a5.4 5.4 0 0 1-5.4 5.4", "b": _cerchio(12, 12, 1.6), "s": "disco dj vinyl record giradischi"},
+    "microfono": {"f": "M9 6.5a3 3 0 0 1 6 0V11.5a3 3 0 0 1-6 0Z", "l": "M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7", "s": "karaoke canta voce microphone mic sing"},
 }
 
 

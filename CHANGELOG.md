@@ -2,6 +2,9 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.11.4 — 2026-12-26
+- icone nuove, nate collegando FestaLive: `vinile`, `microfono`
+
 ## V.0.11.3 — 2026-12-26
 - icone nuove, nate collegando GalleggiApp: `benzina`, `salvadanaio`, `ricevuta`, `andamento`
 
