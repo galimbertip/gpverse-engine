@@ -262,6 +262,13 @@ _NUMERO = re.compile(rf"(?:,?\s*\b(?:with|and|wearing|bearing|featuring|displayi
                      r"(?:\b(?:jersey |shirt )?number|\bno\.|#)\s*#?(\d{1,2})\b(?:\s+(?:printed\s+)?on\s+(?:the|his|her|its)\s+(?:front|back|chest|shirt|jersey)(?:\s+and\s+(?:back|front))?)?", re.I)
 
 
+def numero_ritrovato(testo_it: str, descr_en: str) -> str:
+    """Il modello di testo a volte dimentica il numero di maglia nella traduzione: lo si rimette."""
+    m = re.search(r"\b(?:numero|number|n[°.])\s*#?(\d{1,2})\b|#(\d{1,2})\b", testo_it, re.I)
+    n = m and (m.group(1) or m.group(2))
+    return descr_en if not n or _NUMERO.search(descr_en) else f"{descr_en.rstrip(' .,;')}, number {n} on the shirt"
+
+
 def separa_numero(descr_en: str) -> tuple[str, str | None, tuple[int, int, int] | None]:
     """Toglie il numero di maglia dalla descrizione per il modello. Restituisce (descrizione, numero, colore richiesto)."""
     m = _NUMERO.search(descr_en)

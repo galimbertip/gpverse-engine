@@ -164,3 +164,27 @@ def test_ogni_momento_descritto():
     from service.prompts import _F, _L, momento, prompt_fotogramma, vista_per
     assert len({momento("tiro", i, 4) for i in range(4)}) == 4 and momento("corsa", 0, 4) == "" and "walking" in vista_per(_L, "corsa") and "walking" not in vista_per(_F, "esultanza")
     assert "straight in front" in prompt_fotogramma("player", "cartoon", None, _L, "tiro", 3, 4, manichino=True)
+
+
+# ---- difetti della seconda prova vera
+def test_numero_perso_dalla_traduzione():
+    from service.ritocchi import numero_ritrovato, separa_numero
+    t = numero_ritrovato("calciatore numero 10, barba", "Male soccer player, beard, black shoes."); assert separa_numero(t)[1] == "10" and "10" not in separa_numero(t)[0]
+    assert numero_ritrovato("calciatore numero 10", "soccer player with number 10") == "soccer player with number 10" and numero_ritrovato("mago con 3 stelle", "wizard") == "wizard"
+
+
+def test_via_le_strisce_staccate_dal_corpo():
+    from PIL import ImageDraw
+    from service.imaging import solo_figura
+    a = calciatore(braccia_su=True); b = a.copy(); ImageDraw.Draw(b).line([(2, 380), (40, 395)], fill=(0, 0, 0, 255), width=6)
+    p = np.array(solo_figura(b).getchannel("A")) > 90; q = np.array(a.getchannel("A")) > 90
+    assert abs(int(p.sum()) - int(q.sum())) < q.sum() * .01, "resta solo il corpo, intero"
+    c = a.copy(); ImageDraw.Draw(c).rectangle((0, 225, c.width, 240), fill=(0, 0, 0, 0)); assert np.array_equal(np.array(solo_figura(c)), np.array(c)), "un corpo in due pezzi non si tocca"
+
+
+def test_la_gamba_tesa_non_e_un_errore():
+    from service.imaging import fotogrammi_incoerenti
+    from service.pose import larghezze_attese
+    fr = [manichino("tiro", "sinistra", i, 4, 300) for i in (1, 2, 1, 3)]; rif = manichino("camminata", "fronte", 1, 4, 300); at = larghezze_attese("tiro", "sinistra", 4)
+    assert 3 in fotogrammi_incoerenti(fr, rif) and 3 not in fotogrammi_incoerenti(fr, rif, attese=[at[1], at[2], at[1], at[3]])
+    assert larghezze_attese("corsa", "sinistra", 4) is None

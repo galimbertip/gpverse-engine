@@ -18,7 +18,7 @@ STILE_PREDEFINITO = "cartoon"
 # le azioni con sagoma guida, momento per momento: serve soprattutto quando si rifà un solo fotogramma
 MOMENTI = {
     "tiro": ["wind-up: standing on one leg, the other leg swung far back with the knee bent", "downswing: standing on one leg, the other knee passing beside it with the foot still behind",
-             "standing on one leg, the other leg almost straight and low in front", "follow-through: standing on one leg, the other leg raised high and straight in front"],
+             "standing on one leg, the other leg almost straight and low in front of the body, on the same side the nose points to", "follow-through: standing on one leg, the other leg raised high and straight in front of the body, on the same side the nose points to; the back leans slightly backwards"],
     "esultanza": ["crouching with both knees bent, arms low and open", "standing up on the toes, both arms raised high and wide",
                   "both arms raised high and wide, one knee lifted", "both feet down, both arms raised high and wide"],
 }

@@ -159,6 +159,26 @@ def _tieni_figura_principale(f: Image.Image) -> Image.Image:
     return Image.fromarray(arr)
 
 
+def solo_figura(f: Image.Image) -> Image.Image:
+    """Toglie i segni staccati dal corpo (linee di movimento, strisce a terra). Se il corpo stesso è in più pezzi lascia tutto com'è."""
+    a = np.array(f.getchannel("A")) > 90
+    if not a.any():
+        return f
+    im = Image.fromarray((a * 100).astype(np.uint8)).copy(); meglio = None
+    for quota in (.5, .35, .2, .7):                       # si parte dal busto
+        y = int(np.nonzero(a.any(1))[0][0] + np.ptp(np.nonzero(a.any(1))[0]) * quota); xs = np.flatnonzero(a[y])
+        if not len(xs):
+            continue
+        prova = im.copy(); ImageDraw.floodfill(prova, (int(xs[np.abs(xs - np.median(xs)).argmin()]), y), 255); m = np.array(prova) == 255
+        if meglio is None or m.sum() > meglio.sum():
+            meglio = m
+    if meglio is None or meglio.sum() < a.sum() * .85:
+        return f
+    vicino = np.array(Image.fromarray((meglio * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5))) > 0      # compresi i bordi sfumati
+    arr = np.array(f); arr[~vicino, 3] = 0
+    return ritaglia(Image.fromarray(arr))
+
+
 def separa_fotogrammi(riga: Image.Image, n: int) -> tuple[list[Image.Image], str]:
     """Divide una riga di pose (RGBA) in n fotogrammi: prima segue gli spazi vuoti tra le figure;
     se non bastano, taglia dove c'è meno figura. Poi toglie i pezzi delle figure vicine."""
@@ -281,16 +301,21 @@ def _bande(f: Image.Image) -> list[float | None]:
     return out
 
 
-def fotogrammi_incoerenti(frames: list[Image.Image], rif: Image.Image, soglia: float = 60.0) -> list[int]:
-    """Fotogrammi che non somigliano al riferimento: vestiti di colore diverso (es. pantaloncini neri
+def fotogrammi_incoerenti(frames: list[Image.Image], rif: Image.Image, soglia: float = 60.0, attese: list[float] | None = None) -> list[int]:
+    """`attese`: quanto è larga la posa prevista rispetto all'altezza (una gamba tesa allarga la figura, ed è giusto così).
+    Fotogrammi che non somigliano al riferimento: vestiti di colore diverso (es. pantaloncini neri
     invece di bianchi) oppure sagoma molto più larga delle altre (posa strana, braccio teso)."""
     br = _bande(rif)
     larg = [ritaglia(f).width / max(1, ritaglia(f).height) for f in frames]
+    if attese and len(attese) == len(larg):
+        larg = [v / max(.05, w) for v, w in zip(larg, attese)]
     med = float(np.median(larg)) if larg else 0
     out = []
     for i, f in enumerate(frames):
         b = _bande(f)
-        colore = any(x is not None and y is not None and abs(x - y) > soglia for x, y in zip(b[1:], br[1:]))
+        # con una gamba alzata, all'altezza delle gambe si vede quasi solo il calzettone: nelle azioni si guardano solo i pantaloncini
+        fasce = slice(1, 2) if attese else slice(1, None)
+        colore = any(x is not None and y is not None and abs(x - y) > soglia for x, y in zip(b[fasce], br[fasce]))
         forma = len(frames) >= 3 and larg[i] > med * 1.35
         if colore or forma:
             out.append(i)

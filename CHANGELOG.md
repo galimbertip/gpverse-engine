@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.11.2 — 2026-12-26
+Dalla seconda prova vera del tiro.
+- il numero di maglia perso dalla traduzione viene rimesso, così si può nascondere e stampare
+- la larghezza dei fotogrammi si confronta con la posa prevista: il calcio a gamba tesa non viene più scartato
+- `solo_figura`: via le linee di movimento e le strisce staccate dal corpo
+
 ## V.0.11.1 — 2026-12-26
 Corretti i difetti della prima prova vera di tiro ed esultanza.
 - tiro: il modello non deve disegnare il pallone né linee di movimento

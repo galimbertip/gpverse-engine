@@ -317,7 +317,7 @@ def test_fotogramma_frontale_viene_rifatto(tmp_path, reg, monkeypatch):
     import service.character as ch
     chiamate = {"n": 0}
 
-    def finto(frames):
+    def finto(frames, **_):
         chiamate["n"] += 1
         return [1] if chiamate["n"] == 1 else []
 
@@ -388,7 +388,7 @@ def test_riga_quasi_tutta_sbagliata_viene_rifatta_intera(tmp_path, reg, monkeypa
     import service.character as ch
     stato = {"n": 0}
 
-    def finto(fr, rif):
+    def finto(fr, rif, **_):
         stato["n"] += 1
         return [0, 1, 2] if stato["n"] == 1 else []
 
@@ -402,7 +402,7 @@ def test_riga_quasi_tutta_sbagliata_viene_rifatta_intera(tmp_path, reg, monkeypa
 
 def test_controllo_qualita_senza_quota_non_fa_fallire_il_lavoro(tmp_path, reg, monkeypatch):
     import service.character as ch
-    monkeypatch.setattr(ch, "fotogrammi_incoerenti", lambda fr, rif: [1])
+    monkeypatch.setattr(ch, "fotogrammi_incoerenti", lambda fr, rif, **_: [1])
 
     class SenzaQuota(FornitoreFinto):
         def genera(self, prompt, w, h, seed, riferimenti=None):

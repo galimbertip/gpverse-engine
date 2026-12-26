@@ -25,11 +25,11 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
-from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
-from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
-from .ritocchi import barba_mancante, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
+from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi, solo_figura
+from .pose import larghezze_attese, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
+from .ritocchi import barba_mancante, numero_ritrovato, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, vista_per, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, MOMENTI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, vista_per, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -134,6 +134,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         log.append(f"traduzione di ripiego ({type(e).__name__})")
 
     # nelle pose composte il numero di maglia lo disegna il servizio; nelle altre (esultanza, salto…) le braccia coprono il busto e resta al modello
+    descr_en = numero_ritrovato(req.descrizione, descr_en)
     descr_completa, numero, colore_numero = descr_en, None, None
     if req.animazione in ("fermo", "camminata", "corsa", "tiro") or req.solo_vista == "lato":
         descr_en, numero, colore_numero = separa_numero(descr_en)
@@ -164,6 +165,9 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     rif_rgba = ritaglia(rif_rgba, 0.02)
 
     # 3. righe di pose
+    def pulisci(fr):          # nelle azioni il modello aggiunge linee di movimento
+        return [solo_figura(f) for f in fr] if req.animazione in MOMENTI else fr
+
     righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
     rifacimenti = {"n": 0}
     # il numero di un personaggio già pronto si nasconde al modello: lo ricopierebbe di lato, e nella vista specchiata si leggerebbe al contrario
@@ -202,6 +206,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             gr.immagine.save(grezzi / f"riga_{nome}_{c}.jpg", quality=92)
             riga_rgba, _ = scontorna(gr.immagine, chiave=colore_chiave)
             fs, metodo = separa_fotogrammi(riga_rgba, n)
+            fs = pulisci(fs)
             frames += fs
             metodi_sep[nome] = metodo
             prompts_righe[nome] = p
@@ -218,7 +223,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         ricavabile = guidata and ripete(req.animazione) and nome in ("fronte", "retro") and req.fotogrammi % 2 == 0
 
         def anomali(fr):
-            strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba))
+            strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba, attese=larghezze_attese(req.animazione, nome, req.fotogrammi) if guidata else None))
             if guidata:
                 strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f)} | set(fotogrammi_uguali(fr, req.animazione, nome)) | set(colori_estranei(fr))
                 if nome == "fronte" and not ricavabile:
@@ -240,12 +245,12 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             g2.immagine.save(grezzi / nome_file, quality=92)
             return scontorna(g2.immagine, chiave=colore_chiave)[0]
 
-        info_rif = {}
+        info_rif, copie = {}, {}
         sbagliati = anomali(frames)
         if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA:
             r2 = rifai(prompts_righe[nome], _riga_w(len(frames)), seed + 50, refs_riga, f"riga_{nome}_rifatta.jpg")
             if r2 is not None:
-                nuovi, _ = separa_fotogrammi(r2, len(frames))
+                nuovi = pulisci(separa_fotogrammi(r2, len(frames))[0])
                 if len(anomali(nuovi)) < len(sbagliati):
                     frames = nuovi; info_rif["riga"] = "rifatta"
                 sbagliati = anomali(frames)
@@ -259,7 +264,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             r1 = rifai(pf, 512, seed + 100 + i, [refs_modello[0], esempio], f"rifatto_{nome}_{i}.jpg")
             if r1 is None and not buoni:
                 info_rif[str(i)] = "lasciato (limite di rifacimenti o quota)"; continue
-            nuovo = ritaglia(r1) if r1 is not None else None
+            nuovo = pulisci([ritaglia(r1)])[0] if r1 is not None else None
             if nuovo is not None and not altra_persona(nuovo, [frames[k] for k in buoni]) and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
             elif not buoni:
@@ -269,7 +274,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 if not ripete(req.animazione):               # un'azione non ha una fase gemella: vale il momento più vicino
                     j = min(buoni, key=lambda b: abs(b - i))
                 j = j if j in buoni else buoni[0]
-                frames[i] = frames[j].copy(); info_rif[str(i)] = f"copiato dal fotogramma {j}"
+                frames[i] = frames[j].copy(); copie[i] = j; info_rif[str(i)] = f"copiato dal fotogramma {j}"
         info_dir = {"fotogrammi_corretti": info_rif}
         if ricavabile:
             frames = [ritaglia(f) for f in frames]
@@ -277,6 +282,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             info_dir.update(passo)
         if guidata:
             frames = stessa_misura([ritaglia(f) for f in frames], req.animazione, nome)
+            if not ripete(req.animazione):               # una posa copiata tiene la misura dell'originale
+                frames = [frames[copie[i]].copy() if i in copie else f for i, f in enumerate(frames)]
         if nome in GUARDA_A_SINISTRA:
             frames, d = orienta_profilo(frames)
             info_dir.update(d)

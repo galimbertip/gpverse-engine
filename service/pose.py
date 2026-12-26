@@ -166,6 +166,13 @@ def riga_manichini(animazione: str, vista: str, indici: list[int], totale: int, 
     return riga
 
 
+def larghezze_attese(animazione: str, vista: str, totale: int) -> list[float] | None:
+    """Per le azioni: larghezza della posa prevista rispetto all'altezza, fotogramma per fotogramma."""
+    if animazione not in _AZIONI or not ha_guida(animazione, vista, totale):
+        return None
+    return [f.width / f.height for f in (manichino(animazione, vista, i, totale, 240) for i in range(totale))]
+
+
 # ---- controlli ------------------------------------------------------------------------------
 def larghezza_passo(f: Image.Image) -> float:
     """Quanto sono lontani i piedi A TERRA, rispetto all'altezza della figura (un piede sollevato all'indietro non conta)."""
