@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.7.5 — 2026-12-26
+Dalla seconda prova del lupo, riuscita al primo colpo: fascia scura sulla coscia e piedi dietro quasi neri.
+- il colore delle zampe dietro si misura senza la coda bassa
+- il piede prende il colore della zampa appena sopra, non quello di unghie e contorno
+- una sfumatura del pelo non passa più per macchia di colore estraneo (falso allarme che faceva rifare pose giuste)
+
 ## V.0.7.4 — 2026-12-26
 Dalla prova del lupo: la coda bassa veniva scambiata per la natica, tagliata e sostituita da una coscia rotonda.
 - `smonta` riconosce la coda bassa e la tiene come pezzo a parte, dietro alla coscia

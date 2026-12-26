@@ -276,3 +276,13 @@ def test_coda_bassa_resta_coda():
     blu = lambda f: ((np.asarray(f)[..., 2] > 150) & (np.asarray(f)[..., 0] < 100)).sum()
     assert all(blu(bozza(p, "corsa", i, 4)[0]) > blu(im) * k * k * .5 for i in range(4))
     assert fedelta(p, im) > BOZZA_FEDELE
+    assert all(c[2] < c[0] + 40 for c in p.colori[1])                           # niente blu della coda sulle zampe
+
+
+def test_macchia_estranea_solo_se_manca_nel_riferimento():
+    from service.creature import colore_nuovo
+    rif = riferimento_a_colori(); m = rif.copy(); w, h = m.size
+    ImageDraw.Draw(m).ellipse((w // 2 - 25, h // 2 - 25, w // 2 + 25, h // 2 + 25), fill=(30, 60, 230, 255))
+    assert colore_nuovo(m, rif) and not colore_nuovo(rif, rif)
+    s = np.array(rif).astype(int); s[..., 1] = s[..., 1] * 1.08
+    assert not colore_nuovo(Image.fromarray(s.clip(0, 255).astype(np.uint8)), rif)

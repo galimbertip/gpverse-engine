@@ -108,6 +108,8 @@ def smonta(rif: Image.Image) -> Pezzi | None:
             r = slice(int(y0 + (H - y0) * q / 24), max(int(y0 + (H - y0) * (q + 1) / 24), int(y0 + (H - y0) * q / 24) + 1))
             z = m[r, x0:x1] & (lum[r, x0:x1] > scuro + 28)
             out.append(np.median(a[r, x0:x1, :3][z], axis=0) if z.sum() > 6 else (out[-1] if out else np.median(a[int(dorso + spesso * .5), f1:h0, :3], axis=0)))
+        # l'ultima fetta è quasi tutta unghie e contorno: il piede prende il colore appena sopra
+        out[22:] = [out[21]] * 2
         return np.array(out)
     ys_ = np.arange(H)[:, None]; xs_ = np.arange(W)[None, :]
     c = a.copy(); coda = None
@@ -128,7 +130,7 @@ def smonta(rif: Image.Image) -> Pezzi | None:
     ld, lp = largo(td), largo(tp)
     sy, ay = taglio_d - spesso * .30, taglio_p - spesso * .18
     return Pezzi(Image.fromarray(c), (sx, sy), (float(ax), ay), float(H), (float(min(ld, 1.2 * lp)), float(min(lp, 1.3 * ld))),
-                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)), coda)
+                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, retro + 2 if coda_bassa else W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)), coda)
 
 
 def _piega(im: Image.Image, x0: float, x1: float, dy: float) -> Image.Image:

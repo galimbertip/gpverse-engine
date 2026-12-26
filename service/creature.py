@@ -119,6 +119,12 @@ def colore_perso(f: Image.Image, rif: Image.Image) -> bool:
     return False
 
 
+def colore_nuovo(f: Image.Image, rif: Image.Image) -> bool:
+    """La posa ha una tinta che nel riferimento non c'è. Una sfumatura del pelo un po' diversa non è una macchia."""
+    a, b = _famiglie(rif)[:12], _famiglie(f)[:12]
+    return any(b[k] > .006 and a[k - 1] + a[k] + a[(k + 1) % 12] < b[k] * .2 for k in range(12))
+
+
 def intona(f: Image.Image, rif: Image.Image) -> Image.Image:
     """Riporta il pelo alla tinta esatta del riferimento: nelle griglie il modello la spegne un po'. Tocca solo i pixel del colore del pelo."""
     def pelo(im):
@@ -172,7 +178,7 @@ def difetti_pose(frames: list[Image.Image], guide: list[Image.Image], rif: Image
                 x.append("zampe rimaste come da fermo")
             if i in fermi:
                 x.append("posa uguale a un'altra")
-            if i in estranei:
+            if i in estranei and colore_nuovo(f, rif):
                 x.append("macchia di colore estraneo")
         if x:
             d[i] = x
