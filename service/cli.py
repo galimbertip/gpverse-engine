@@ -14,7 +14,8 @@ import sys
 from . import NOME, VERSIONE
 from .character import generate_character
 from .creature import generate_creature
-from .models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio
+from .logo import generate_logo
+from .models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio
 from .oggetti import generate_object
 from .quota import REGISTRO, PianoNonGratuito, QuotaEsaurita
 from .ui_kit import generate_icon, generate_ui_kit
@@ -42,6 +43,9 @@ def main(argv=None) -> int:
     k.add_argument("--modo", default="auto", choices=["auto", "chiaro", "scuro"])
     i = sub.add_parser("icona", help="generate_icon (zero neuroni)")
     i.add_argument("nome"); i.add_argument("--stile", default="cartoon"); i.add_argument("--colore"); i.add_argument("--colore-linea"); i.add_argument("--lato", type=int, default=64)
+    l = sub.add_parser("logo", help="generate_logo")
+    l.add_argument("nome"); l.add_argument("--simbolo"); l.add_argument("--immagine-simbolo"); l.add_argument("--motto"); l.add_argument("--contesto"); l.add_argument("--disposizione", default="auto")
+    l.add_argument("--forma", default="scudo"); l.add_argument("--carattere", default="auto"); l.add_argument("--effetto", default="auto"); l.add_argument("--stile", default="cartoon"); l.add_argument("--palette"); l.add_argument("--seed", type=int)
     sub.add_parser("quota", help="quota gratuita di oggi")
     a = ap.parse_args(argv)
     if a.cmd == "quota":
@@ -57,9 +61,12 @@ def main(argv=None) -> int:
             print(f"ERRORE — {e}", file=sys.stderr); return 2
         print(json.dumps({n: f.percorso for n, f in r.file.items()}, indent=1, ensure_ascii=False))
         return 0
-    if a.cmd in ("oggetto", "creatura"):
+    if a.cmd in ("oggetto", "creatura", "logo"):
         try:
-            if a.cmd == "creatura":
+            if a.cmd == "logo":
+                r = generate_logo(RichiestaLogo(nome=a.nome, simbolo=a.simbolo, immagine_simbolo=a.immagine_simbolo, motto=a.motto, contesto=a.contesto, disposizione=a.disposizione, forma=a.forma,
+                                                carattere=a.carattere, effetto=a.effetto, stile=a.stile, palette=a.palette.split(",") if a.palette else None, seed=a.seed))
+            elif a.cmd == "creatura":
                 r = generate_creature(RichiestaCreatura(colore_ali=a.colore_ali, descrizione=a.descrizione, stile=a.stile, animazione=a.animazione, angolazioni=a.angolazioni, fotogrammi=a.fotogrammi, cella=a.cella,
                                                         seed=a.seed, palette=a.palette.split(",") if a.palette else None, riferimento_stile=a.riferimento_stile))
             else:

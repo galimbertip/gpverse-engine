@@ -160,6 +160,45 @@ def _esadecimale(c: str) -> str:
     return c.lower()
 
 
+class RichiestaLogo(BaseModel):
+    nome: str = Field(..., min_length=1, max_length=40, description="Il nome da scrivere, lettera per lettera, es. 'Leoni FC'")
+    simbolo: Optional[str] = Field(None, min_length=3, max_length=500, description="Cosa disegnare come simbolo, es. 'testa di leone dorata'. Senza simbolo il logo è di sola scritta e non costa neuroni")
+    immagine_simbolo: Optional[str] = Field(None, description="Un simbolo già pronto (es. un animale generato prima): percorso, URL https o data URL. Non costa neuroni")
+    motto: Optional[str] = Field(None, max_length=48, description="Riga piccola sotto al nome")
+    contesto: Optional[str] = Field(None, max_length=200, description="A cosa serve, es. 'squadra di calcio' o 'gioco fantasy': guida carattere e disposizione")
+    disposizione: Literal["auto", "verticale", "orizzontale", "stemma", "scritta"] = Field("auto", description="Simbolo sopra, simbolo a sinistra, stemma con nastro, sola scritta")
+    forma: Literal["scudo", "cerchio"] = Field("scudo", description="Forma dello stemma")
+    carattere: Literal["auto", "gioioso", "sportivo", "arcade", "moderno", "fantasy", "pixel", "morbido", "elegante"] = Field("auto", description="Aspetto delle lettere")
+    effetto: Literal["auto", "rilievo", "piatto"] = Field("auto", description="Lettere da videogioco con contorno e spessore, oppure piatte")
+    stile: str = Field("cartoon", description="Stile del simbolo: stesso preset di personaggi e oggetti")
+    palette: Optional[list[str]] = Field(None, description="Colori esadecimali: il primo è il principale, il secondo l'accento")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 1)
+    riferimento_stile: Optional[str] = Field(None, description="Immagine di stile: percorso, URL https o data URL")
+
+    @field_validator("palette")
+    @classmethod
+    def _hex(cls, v):
+        return RichiestaPersonaggio._hex(v)
+
+    @field_validator("nome", "motto")
+    @classmethod
+    def _pulito(cls, v):
+        if v is None:
+            return None
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("il testo è vuoto")
+        return v
+
+
+class RisultatoLogo(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="logo, logo_bianco, logo_nero (PNG e _svg), logo_su_scuro se piatto, simbolo, icona (1024) e icona_512/192/32, anteprima, json")
+    metadati: dict
+    quota: dict
+
+
 class RichiestaKit(BaseModel):
     descrizione: str = Field(..., min_length=3, max_length=300, description="A cosa serve il kit, es. 'gioco di calcio allegro' o 'app gestionale blu'. Tema e colori si ricavano dalle parole riconosciute")
     stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi: cartoon, semirealistico, pixel, anime, fumetto, dipinto, chibi")

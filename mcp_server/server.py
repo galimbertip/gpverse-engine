@@ -25,8 +25,9 @@ from service.character import generate_character as _genera_personaggio, stima_n
 from service.background import generate_background as _genera_sfondo  # noqa: E402
 from service.creature import generate_creature as _genera_creatura  # noqa: E402
 from service.icone import ICONE  # noqa: E402
+from service.logo import generate_logo as _genera_logo  # noqa: E402
 from service.oggetti import generate_object as _genera_oggetto  # noqa: E402
-from service.models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
+from service.models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 from service.ui_kit import generate_icon as _genera_icona, generate_ui_kit as _genera_kit  # noqa: E402
 
@@ -164,6 +165,40 @@ def generate_creature(
 
 
 @mcp.tool(description=(
+    "Genera un logo completo per un gioco, una squadra o un'app. Il simbolo lo disegna un modello di immagini; il nome lo compone il servizio con caratteri veri, quindi non ha mai errori di lettere. "
+    "Restituisce PNG trasparente e SVG, versioni bianca e nera a un colore, icona per app e un'anteprima. Senza simbolo, o con immagine_simbolo già pronta, non consuma quota."
+))
+def generate_logo(
+    nome: str,
+    simbolo: str | None = None,
+    motto: str | None = None,
+    contesto: str | None = None,
+    disposizione: str = "auto",
+    forma: str = "scudo",
+    carattere: str = "auto",
+    effetto: str = "auto",
+    stile: str = "cartoon",
+    palette: list[str] | None = None,
+    seed: int | None = None,
+    immagine_simbolo: str | None = None,
+    riferimento_stile: str | None = None,
+) -> list:
+    """nome: il testo esatto da scrivere. simbolo: es. 'testa di leone dorata'. contesto: es. 'squadra di calcio'. disposizione: auto | verticale | orizzontale | stemma | scritta. forma: scudo | cerchio (per lo stemma).
+    carattere: auto | gioioso | sportivo | arcade | moderno | fantasy | pixel | morbido | elegante. effetto: auto | rilievo | piatto. palette: #rrggbb, prima il colore principale. immagine_simbolo: URL https o data URL."""
+    try:
+        r = _genera_logo(RichiestaLogo(nome=nome, simbolo=simbolo, motto=motto, contesto=contesto, disposizione=disposizione, forma=forma, carattere=carattere, effetto=effetto, stile=stile,
+                                       palette=palette, seed=seed, immagine_simbolo=immagine_simbolo, riferimento_stile=riferimento_stile))
+    except (QuotaEsaurita, PianoNonGratuito) as e:
+        return [f"STOP — {e}"]
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    riassunto = {"id": r.id, "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None, "percorsi_sul_server": {k: v.percorso for k, v in r.file.items()},
+                 "neuroni_usati": r.metadati["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"], "metadati": r.metadati}
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1), ImmagineMCP(path=r.file["logo"].percorso), ImmagineMCP(path=r.file["anteprima"].percorso)]
+
+
+@mcp.tool(description=(
     "Genera un oggetto di gioco (pallone, porta, trofeo, accessori) da una descrizione, con un modello di immagini vero e sfondo trasparente. "
     "Un solo oggetto per chiamata. Restituisce lo sprite PNG alla misura chiesta con il punto d'appoggio nel JSON, l'oggetto a piena risoluzione e, "
     "con rotazione=8/12/16, il foglio sprite di un giro completo per gli oggetti che rotolano. Usa lo stesso stile di personaggi e sfondi. "
@@ -260,7 +295,7 @@ def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
 
 @mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
 def service_info() -> dict:
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_logo", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
 
 
 def main() -> None:

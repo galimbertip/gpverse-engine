@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.9.0 — 2026-12-26
+Loghi. Il simbolo generato è da provare con il modello vero.
+- `generate_logo`: simbolo del modello (o immagine già pronta, zero neuroni) + nome e motto in vettoriale
+- disposizioni: verticale, orizzontale, stemma (scudo o cerchio) con nastro, sola scritta
+- otto caratteri liberi con accenti italiani (`service/caratteri`, licenza OFL)
+- PNG e SVG a colori, bianco e nero; icona 1024/512/192/32; anteprima su fondo chiaro e scuro
+
 ## V.0.8.1 — 2026-12-26
 Dalla prima prova vera del drago: corpo e ali giusti, ma nel foglio a quattro il modello lo rimetteva in piedi con l'ombra a terra.
 - in volo il modello riceve solo la bozza, non più l'animale in piedi; la richiesta descrive una creatura in aria

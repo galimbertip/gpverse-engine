@@ -435,6 +435,19 @@ def prompt_oggetto(descr_en: str, vista: str, stile: str, palette: list[str] | N
         f"The object itself contains no {nome.split()[-1]}. No people, no hands, no ground, no grass, no shadow, no glow, no other objects, no text, no watermark, no frame."] if x)
 
 
+def prompt_simbolo(descr_en: str, stile: str, palette: list[str] | None, chiave: str, con_stile_ref: bool) -> str:
+    """Simbolo di un logo: forme grosse e semplici, che si leggano anche a 32 pixel. Le scritte le aggiunge il servizio."""
+    nome = CHIAVI[chiave][0]
+    return " ".join(x for x in [
+        f"One single bold logo symbol, a mascot emblem: {descr_en}.",
+        "Iconic simplified design made of a few big clear shapes, strong readable silhouette, thick even outline, only three or four flat colors, compact and balanced, readable even when tiny.",
+        "Image 0 only shows the art style to use: copy its line work and color treatment, not its subject." if con_stile_ref else "",
+        f"The complete symbol is visible, centered and large, with a margin of empty background on all four sides, nothing cropped, alone on a flat solid {nome} chroma key background, "
+        f"the exact same {nome} everywhere around it.",
+        stile_oggetto(stile).replace("game item", "game logo") + ".", palette_testo(palette),
+        f"The symbol itself contains no {nome.split()[-1]}. Pure picture with no letters, no words, no numbers, no text, no badge, no shield, no ribbon, no frame, no shadow, no glow, no watermark."] if x)
+
+
 # ---- creature a quattro zampe -----------------------------------------------------------------
 SISTEMA_TRADUZIONE_CREATURA = (
     "You turn an animal or creature description written in Italian into a short English visual description for an image generator. "

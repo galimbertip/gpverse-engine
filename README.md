@@ -27,7 +27,7 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio (per la quot
 ```json
 { "mcpServers": { "gpverse-graphics": { "command": "python", "args": ["-m", "mcp_server.server"], "cwd": "/percorso/gpverse-engine" } } }
 ```
-Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
+Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_logo`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
 **Collegare un progetto al servizio online** (Claude Code):
 1. una volta sola: `python3 client/salva_chiave.py` chiede la chiave senza mostrarla e la salva in `~/.config/gpverse/chiave` (permessi 600);
@@ -71,6 +71,22 @@ Animali a quattro zampe e creature con le ali (drago, grifone, cavallo alato) co
 
 Nel JSON `animazione.pixel_per_ciclo` dice di quanto far avanzare l'animale a ogni ciclo, così le zampe non pattinano.
 `python -m service.cli creatura "cane marrone con collare rosso" --animazione corsa`
+
+### generate_logo
+Logo completo: PNG e SVG, versioni bianca e nera, icona per app. Il nome è composto con caratteri veri, mai disegnato dal modello.
+
+| Parametro | Valori |
+|---|---|
+| `nome`, `motto` | testo esatto da scrivere |
+| `simbolo` | cosa disegnare: `testa di leone dorata`. Senza simbolo il logo è di sola scritta e costa zero |
+| `immagine_simbolo` | simbolo già pronto (percorso, URL https o data URL): costa zero |
+| `contesto` | `squadra di calcio`, `gioco fantasy`: guida carattere e disposizione |
+| `disposizione`, `forma` | `auto` · `verticale` · `orizzontale` · `stemma` (`scudo` o `cerchio`) · `scritta` |
+| `carattere` | `auto` · `gioioso` · `sportivo` · `arcade` · `moderno` · `fantasy` · `pixel` · `morbido` · `elegante` |
+| `effetto` | `auto` · `rilievo` · `piatto` |
+| `stile`, `palette`, `seed`, `riferimento_stile` | come per gli oggetti; il primo colore è il principale |
+
+`python -m service.cli logo "Leoni FC" --simbolo "testa di leone dorata" --contesto "squadra di calcio"`
 
 ### generate_object
 | parametro | valori |
