@@ -22,7 +22,7 @@ import resvg_py
 from PIL import Image, ImageFilter
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
-from .character import _carica_immagine, _salva, _slug
+from .character import _carica_con_alfa, _carica_immagine, _salva, _slug
 from .config import CONFIG
 from .imaging import difetti_oggetto, palette, pulisci_orli, rifinisci_oggetto, ritaglia, scontorna
 from .models import FileAsset, RichiestaLogo, RisultatoLogo
@@ -132,15 +132,16 @@ def monocromo(im: Image.Image, colore: str) -> Image.Image:
         return im
     taglio = _separa(v)
     scure = float((v < taglio).mean())
+    netto = lambda t: np.asarray(Image.fromarray(((t > .5) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.6))) / 255.0      # niente sfumature: solo bordi levigati
     if float(np.percentile(v, 95) - np.percentile(v, 5)) < 40:                       # tutto dello stesso tono: sagoma piena
         t = np.ones_like(y)
     elif scure > .40 and float(np.median(v[v < taglio])) < 80:
         if luminanza(colore) < .2:
-            t = np.clip((taglio - y + 6) / 12, 0, 1)
+            t = netto(np.clip((taglio - y + 6) / 12, 0, 1))
         else:
             dentro = ~_dilata(np.pad(al < 128, 1, constant_values=True), max(im.size) * .016)[1:-1, 1:-1]
             bordo = np.asarray(Image.fromarray((dentro * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))) / 255
-            t = np.maximum(np.clip((y - taglio + 6) / 12, 0, 1), 1 - bordo)
+            t = np.maximum(netto(np.clip((y - taglio + 6) / 12, 0, 1)), 1 - bordo)
     else:
         soglia = max(28.0, float(np.percentile(v, 50)) * .55)
         t = np.clip((y - soglia + 6) / 12, 0, 1)
@@ -366,7 +367,7 @@ def generate_logo(req: RichiestaLogo, fornitore=None, cartella: Path | None = No
     out = (cartella or CONFIG.cartella_output) / job; out.mkdir(parents=True, exist_ok=True)
     neuroni, log, simbolo, p, descr_en, difetti = 0.0, [], None, None, None, []
     if req.immagine_simbolo:
-        simbolo = _carica_immagine(req.immagine_simbolo).convert("RGBA")
+        simbolo = _carica_con_alfa(req.immagine_simbolo).convert("RGBA")
         if (np.asarray(simbolo.getchannel("A")) > 250).mean() > .97:
             simbolo, _ = scontorna(simbolo); log.append("fondo del simbolo tolto")
         simbolo = ritaglia(simbolo)

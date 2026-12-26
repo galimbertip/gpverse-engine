@@ -51,6 +51,18 @@ def _carica_immagine(src: str) -> Image.Image:
     return Image.open(Path(src).expanduser()).convert("RGB")
 
 
+def _carica_con_alfa(src: str) -> Image.Image:
+    """Come _carica_immagine, ma conserva la trasparenza."""
+    if src.startswith("data:image"):
+        b = io.BytesIO(base64.b64decode(src.split(",", 1)[1]))
+    elif src.startswith("http"):
+        r = httpx.get(src, timeout=30, follow_redirects=True); r.raise_for_status(); b = io.BytesIO(r.content)
+    else:
+        b = Path(src).expanduser()
+    im = Image.open(b)
+    return im.convert("RGBA" if im.mode in ("RGBA", "LA", "PA") or "transparency" in im.info else "RGB")
+
+
 def _su_fondo(img: Image.Image, colore: tuple[int, int, int]) -> Image.Image:
     bg = Image.new("RGB", img.size, colore)
     bg.paste(img, mask=img.getchannel("A") if img.mode == "RGBA" else None)

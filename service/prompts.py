@@ -448,6 +448,52 @@ def prompt_simbolo(descr_en: str, stile: str, palette: list[str] | None, chiave:
         f"The symbol itself contains no {nome.split()[-1]}. Pure picture with no letters, no words, no numbers, no text, no badge, no shield, no ribbon, no frame, no shadow, no glow, no watermark."] if x)
 
 
+# ---- illustrazioni ----------------------------------------------------------------------------
+SISTEMA_TRADUZIONE_ILLUSTRAZIONE = (
+    "You turn a scene description written in Italian into a short English visual description for an illustration. "
+    "Keep every concrete visual detail: who is there and how many, what each one is doing, looks, clothes and colors, place, time of day, weather, light, mood. "
+    "In a soccer context 'pallone' is a soccer ball, 'porta' is a soccer goal, 'maglia' is a jersey, 'curva' is the stand full of fans. "
+    "Leave out any title, caption or words to be written in the picture. Do not invent new characters or details. Answer with the description only, one line, no quotes, no preface."
+)
+STILI_ILLUSTRAZIONE = {
+    "cartoon": "polished 2D cartoon game illustration, clean bold dark outlines, cel shading, vibrant saturated colors, dynamic lighting",
+    "semirealistico": "semi-realistic digital painting, detailed, cinematic lighting, crisp focus on the subject",
+    "pixel": "pixel art illustration, 16-bit SNES era style, crisp hard pixels, limited palette, no anti-aliasing",
+    "anime": "anime key visual, clean line art, cel shading, luminous colors, dramatic light",
+    "fumetto": "comic book cover art, bold ink lines, flat colors, subtle halftone shading, strong contrast",
+    "dipinto": "hand-painted storybook illustration, soft gouache textures, warm light",
+    "chibi": "cute chibi illustration, big heads, simple rounded shapes, clean outlines, bright flat colors",
+}
+_INQUADRATURE = {
+    "auto": "", "ravvicinata": "Close-up shot: the main subject fills most of the picture, seen from the chest up.",
+    "media": "Medium shot: the main subject is large and seen in full, the place is recognizable around it.",
+    "ampia": "Wide establishing shot: the place dominates, the subjects are small but clearly readable.",
+}
+
+
+def stile_illustrazione(stile: str | None) -> str:
+    s = (stile or STILE_PREDEFINITO).strip()
+    return STILI_ILLUSTRAZIONE.get(s.lower(), s)
+
+
+def prompt_illustrazione(descr_en: str, stile: str, palette: list[str] | None, inquadratura: str, soggetti: int, con_stile_ref: bool, zona_titolo: str | None, misura: tuple[int, int]) -> str:
+    """La scena completa. Lo spazio per il titolo si chiede come cielo o sfondo tranquillo: la parola "title" farebbe scrivere delle lettere."""
+    ordine = ("first", "second", "third")
+    chi = " ".join(f"Image {i} shows the {ordine[i]} character: draw this same character in the scene, with the same face, hair, body, clothes and colors, in a new pose that fits the action." for i in range(soggetti))
+    spazio = {"auto": "upper", "alto": "upper", "basso": "lower"}.get(zona_titolo or "")
+    forma = "wide horizontal" if misura[0] > misura[1] * 1.1 else "tall vertical" if misura[1] > misura[0] * 1.1 else "square"
+    return " ".join(x for x in [
+        f"Full {forma} illustration: {descr_en.rstrip(' .')}.", chi,
+        "Each character appears only once; the plain gray behind the characters in the reference images is not part of the scene." if soggetti else "",
+        _INQUADRATURE[inquadratura],
+        "One clear focal point, strong silhouettes, depth with foreground, middle ground and background; the picture fills the whole canvas edge to edge.",
+        f"The {spazio} third of the picture is calm and uncluttered, only soft plain {'sky or background' if spazio == 'upper' else 'ground'}; heads and important details stay out of it." if spazio else "",
+        f"Use the art style of image {soggetti} only for line work and coloring, not its subject." if con_stile_ref else "",
+        stile_illustrazione(stile) + ".", palette_testo(palette),
+        "Correct anatomy: every person has two arms, two legs and five fingers on each hand.",
+        "Pure picture with no text, no letters, no numbers, no title, no logo, no signature, no watermark, no border, no frame, no black bars, no panels."] if x)
+
+
 # ---- creature a quattro zampe -----------------------------------------------------------------
 SISTEMA_TRADUZIONE_CREATURA = (
     "You turn an animal or creature description written in Italian into a short English visual description for an image generator. "

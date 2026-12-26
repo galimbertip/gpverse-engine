@@ -199,6 +199,52 @@ class RisultatoLogo(BaseModel):
     quota: dict
 
 
+class RichiestaIllustrazione(BaseModel):
+    descrizione: Optional[str] = Field(None, min_length=3, max_length=1500, description="La scena: chi c'è, cosa fa, dove, che luce, es. 'un calciatore esulta sotto la curva di notte, coriandoli in aria'")
+    soggetti: Optional[list[str]] = Field(None, max_length=3, description="Fino a tre personaggi o animali già generati, da ritrovare uguali nella scena: percorso, URL https o data URL del loro riferimento")
+    immagine: Optional[str] = Field(None, description="Un'illustrazione già fatta a cui mettere solo il titolo: percorso, URL https o data URL. Non costa neuroni")
+    titolo: Optional[str] = Field(None, max_length=48, description="Titolo scritto sull'immagine, lettera per lettera")
+    sottotitolo: Optional[str] = Field(None, max_length=60, description="Riga piccola sotto al titolo")
+    posizione_titolo: Literal["auto", "alto", "centro", "basso"] = Field("auto", description="auto: la fascia con meno disegno")
+    formato: Literal["orizzontale", "verticale", "quadrato", "copertina", "panoramica"] = Field("orizzontale", description="1344x768, 768x1344, 1024x1024, 832x1248, 1536x640: tutti allo stesso costo")
+    inquadratura: Literal["auto", "ravvicinata", "media", "ampia"] = Field("auto", description="Quanto è vicino il soggetto")
+    varianti: int = Field(1, ge=1, le=4, description="Quante versioni diverse della stessa scena")
+    carattere: Literal["auto", "gioioso", "sportivo", "arcade", "moderno", "fantasy", "pixel", "morbido", "elegante"] = Field("auto", description="Aspetto delle lettere")
+    effetto: Literal["auto", "rilievo", "piatto"] = Field("auto", description="Lettere da videogioco con contorno e spessore, oppure bianche e piatte")
+    stile: str = Field("cartoon", description="Stesso preset di personaggi e sfondi")
+    palette: Optional[list[str]] = Field(None, description="Colori esadecimali; il primo è anche quello del titolo")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 100)
+    riferimento_stile: Optional[str] = Field(None, description="Immagine di stile: percorso, URL https o data URL")
+
+    @field_validator("palette")
+    @classmethod
+    def _hex(cls, v):
+        return RichiestaPersonaggio._hex(v)
+
+    @field_validator("titolo", "sottotitolo")
+    @classmethod
+    def _pulito(cls, v):
+        return " ".join(v.split()) or None if v else None
+
+    @model_validator(mode="after")
+    def _coerente(self):
+        if not self.descrizione and not self.immagine:
+            raise ValueError("serve una descrizione della scena, oppure un'immagine già fatta")
+        if self.immagine and not self.titolo:
+            raise ValueError("con un'immagine già fatta serve un titolo da scrivere")
+        if self.sottotitolo and not self.titolo:
+            raise ValueError("il sottotitolo ha bisogno di un titolo")
+        return self
+
+
+class RisultatoIllustrazione(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="illustrazione (senza scritte), con_titolo (misura doppia), titolo e titolo_svg trasparenti, anteprima, json; le varianti hanno _2, _3, _4")
+    metadati: dict
+    quota: dict
+
+
 class RichiestaKit(BaseModel):
     descrizione: str = Field(..., min_length=3, max_length=300, description="A cosa serve il kit, es. 'gioco di calcio allegro' o 'app gestionale blu'. Tema e colori si ricavano dalle parole riconosciute")
     stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi: cartoon, semirealistico, pixel, anime, fumetto, dipinto, chibi")

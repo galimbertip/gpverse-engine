@@ -30,8 +30,9 @@ from service.config import CONFIG  # noqa: E402
 from service.creature import generate_creature, stima_neuroni_creatura  # noqa: E402
 from service.consegna import con_dati, zip_lavoro  # noqa: E402
 from service.icone import ICONE  # noqa: E402
+from service.illustrazioni import generate_illustration, stima_neuroni_illustrazione  # noqa: E402
 from service.logo import generate_logo, stima_neuroni_logo  # noqa: E402
-from service.models import (RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo, RisultatoCreatura, RisultatoIcona, RisultatoKit, RisultatoLogo,  # noqa: E402
+from service.models import (RichiestaCreatura, RichiestaIcona, RichiestaIllustrazione, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo, RisultatoCreatura, RisultatoIcona, RisultatoIllustrazione, RisultatoKit, RisultatoLogo,  # noqa: E402
                             RisultatoOggetto, RisultatoPersonaggio, RisultatoSfondo)
 from service.oggetti import generate_object, stima_neuroni_oggetto  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
@@ -39,7 +40,7 @@ from service.providers.cloudflare import FornitoreOccupato  # noqa: E402
 from service.ui_kit import generate_icon, generate_ui_kit  # noqa: E402
 
 CONFIG.cartella_output.mkdir(parents=True, exist_ok=True)
-PROTETTI = ("/v1/generate_character", "/v1/generate_background", "/v1/generate_object", "/v1/generate_creature", "/v1/generate_logo", "/v1/generate_ui_kit", "/v1/generate_icon", "/v1/lavori", "/mcp")
+PROTETTI = ("/v1/generate_character", "/v1/generate_background", "/v1/generate_object", "/v1/generate_creature", "/v1/generate_logo", "/v1/generate_illustration", "/v1/generate_ui_kit", "/v1/generate_icon", "/v1/lavori", "/mcp")
 
 # MCP in modalità senza sessioni: adatta a un server gratuito che si spegne e si riaccende
 _app_mcp = mcp.streamable_http_app(streamable_http_path="/mcp", stateless_http=True, json_response=True, host="0.0.0.0")
@@ -175,6 +176,34 @@ async def api_generate_creature(req: RichiestaCreatura, file_inclusi: bool = Tru
 def stima_creatura(animazione: Literal["fermo", "camminata", "corsa", "volo"] = "corsa", angolazioni: Literal["2", "4"] = "2", fotogrammi: Literal["4", "8"] = "4", ali: bool = False):
     ali = ali or animazione == "volo"
     return {"stima": stima_neuroni_creatura(RichiestaCreatura(descrizione="stima", animazione=animazione, ali=ali, angolazioni=2 if ali else int(angolazioni), fotogrammi=int(fotogrammi)))}
+
+
+@app.post("/v1/generate_illustration", response_model=RisultatoIllustrazione, summary="Genera un'illustrazione completa: copertina, schermata di apertura o scena con personaggi, con titolo facoltativo",
+          responses={401: {"description": "Chiave di accesso mancante o errata"}, 422: {"description": "Richiesta incompleta, o un segno del titolo manca nel carattere scelto"}, 429: {"description": "Quota gratuita esaurita: il servizio si ferma"},
+                     402: {"description": "Il modello richiederebbe un piano a pagamento"}, 502: {"description": "Il modello ha restituito un'immagine vuota"}})
+async def api_generate_illustration(req: RichiestaIllustrazione, file_inclusi: bool = True):
+    try:
+        r = await run_in_threadpool(generate_illustration, req)
+    except QuotaEsaurita as e:
+        raise HTTPException(429, str(e))
+    except PianoNonGratuito as e:
+        raise HTTPException(402, str(e))
+    except FornitoreOccupato:
+        raise
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+    return con_dati(r) if file_inclusi else r
+
+
+@app.get("/v1/stima_illustrazione", summary="Neuroni stimati per un'illustrazione, compreso il margine per un rifacimento")
+def stima_illustrazione(formato: str = "orizzontale", varianti: int = 1, soggetti: int = 0):
+    try:
+        r = RichiestaIllustrazione(descrizione="stima della scena", formato=formato, varianti=varianti, soggetti=["x"] * soggetti or None)
+    except ValueError:
+        raise HTTPException(422, "Valori possibili: formato orizzontale, verticale, quadrato, copertina o panoramica; varianti da 1 a 4; soggetti da 0 a 3")
+    return {"stima": stima_neuroni_illustrazione(r)}
 
 
 @app.post("/v1/generate_logo", response_model=RisultatoLogo, summary="Genera un logo completo: simbolo, scritta vettoriale, versioni a un colore e icona per app",

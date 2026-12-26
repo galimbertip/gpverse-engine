@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.9.1"
+VERSIONE = "V.0.10.0"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,9 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.10.0": ["Illustrazioni: generate_illustration disegna copertine, schermate di apertura e scene, anche con personaggi già generati, e compone il titolo senza errori di lettere",
+                 "Un titolo su un'immagine già fatta non costa neuroni",
+                 "Loghi: nessuna sfumatura grigia nelle versioni a un colore; i simboli trasparenti già pronti restano intatti"],
     "V.0.9.1": ["Loghi: versioni a un colore senza grigi anche con simboli molto scuri; il simbolo tiene i colori scritti nella descrizione"],
     "V.0.9.0": ["Loghi: generate_logo unisce un simbolo disegnato dal modello a una scritta vettoriale senza errori di lettere; stemma, versioni bianca e nera, icona per app, SVG",
                 "Un logo con la sola scritta, o con un simbolo già pronto, non costa neuroni"],

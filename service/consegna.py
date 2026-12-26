@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 
 from . import FIRMA
-from .models import FileAsset, RisultatoCreatura, RisultatoIcona, RisultatoKit, RisultatoLogo, RisultatoOggetto, RisultatoPersonaggio, RisultatoSfondo
+from .models import FileAsset, RisultatoCreatura, RisultatoIcona, RisultatoIllustrazione, RisultatoKit, RisultatoLogo, RisultatoOggetto, RisultatoPersonaggio, RisultatoSfondo
 
 TIPI = {".png": "image/png", ".gif": "image/gif", ".json": "application/json", ".jpg": "image/jpeg",
         ".svg": "image/svg+xml", ".css": "text/css", ".html": "text/html"}
@@ -27,7 +27,7 @@ def con_dati(r):
     """Copia del risultato con il contenuto di ogni file in base64."""
     if isinstance(r, RisultatoKit):
         return r.model_copy(update={"file": {k: _riempi(v) for k, v in r.file.items()}, "svg": {k: _riempi(v) for k, v in r.svg.items()}})
-    if isinstance(r, (RisultatoSfondo, RisultatoIcona, RisultatoOggetto, RisultatoCreatura, RisultatoLogo)):
+    if isinstance(r, (RisultatoSfondo, RisultatoIcona, RisultatoOggetto, RisultatoCreatura, RisultatoLogo, RisultatoIllustrazione)):
         return r.model_copy(update={"file": {k: _riempi(v) for k, v in r.file.items()}})
     nuovi = {}
     for campo in CAMPI_FILE:

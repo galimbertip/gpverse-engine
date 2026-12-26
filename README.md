@@ -27,7 +27,7 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio (per la quot
 ```json
 { "mcpServers": { "gpverse-graphics": { "command": "python", "args": ["-m", "mcp_server.server"], "cwd": "/percorso/gpverse-engine" } } }
 ```
-Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_logo`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
+Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_logo`, `generate_illustration`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
 **Collegare un progetto al servizio online** (Claude Code):
 1. una volta sola: `python3 client/salva_chiave.py` chiede la chiave senza mostrarla e la salva in `~/.config/gpverse/chiave` (permessi 600);
@@ -71,6 +71,22 @@ Animali a quattro zampe e creature con le ali (drago, grifone, cavallo alato) co
 
 Nel JSON `animazione.pixel_per_ciclo` dice di quanto far avanzare l'animale a ogni ciclo, così le zampe non pattinano.
 `python -m service.cli creatura "cane marrone con collare rosso" --animazione corsa`
+
+### generate_illustration
+Illustrazione completa: copertina, schermata di apertura, scena di una storia. Il titolo è composto con caratteri veri.
+
+| Parametro | Valori |
+|---|---|
+| `descrizione` | chi c'è, cosa fa, dove, che luce |
+| `soggetti` | fino a 3 personaggi già generati, da ritrovare nella scena (percorso, URL https o data URL) |
+| `immagine` | illustrazione già fatta: aggiunge solo il titolo, costa zero |
+| `titolo`, `sottotitolo`, `posizione_titolo` | testo esatto; `auto` · `alto` · `centro` · `basso` |
+| `formato` | `orizzontale` · `verticale` · `quadrato` · `copertina` · `panoramica`: stesso costo |
+| `inquadratura` | `auto` · `ravvicinata` · `media` · `ampia` |
+| `varianti` | da 1 a 4 |
+| `carattere`, `effetto`, `stile`, `palette`, `seed`, `riferimento_stile` | come per i loghi |
+
+`python -m service.cli illustrazione "un calciatore esulta sotto la curva di notte" --titolo "Notte allo stadio"`
 
 ### generate_logo
 Logo completo: PNG e SVG, versioni bianca e nera, icona per app. Il nome è composto con caratteri veri, mai disegnato dal modello.

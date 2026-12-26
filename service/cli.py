@@ -14,8 +14,9 @@ import sys
 from . import NOME, VERSIONE
 from .character import generate_character
 from .creature import generate_creature
+from .illustrazioni import generate_illustration
 from .logo import generate_logo
-from .models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio
+from .models import RichiestaCreatura, RichiestaIcona, RichiestaIllustrazione, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio
 from .oggetti import generate_object
 from .quota import REGISTRO, PianoNonGratuito, QuotaEsaurita
 from .ui_kit import generate_icon, generate_ui_kit
@@ -46,6 +47,10 @@ def main(argv=None) -> int:
     l = sub.add_parser("logo", help="generate_logo")
     l.add_argument("nome"); l.add_argument("--simbolo"); l.add_argument("--immagine-simbolo"); l.add_argument("--motto"); l.add_argument("--contesto"); l.add_argument("--disposizione", default="auto")
     l.add_argument("--forma", default="scudo"); l.add_argument("--carattere", default="auto"); l.add_argument("--effetto", default="auto"); l.add_argument("--stile", default="cartoon"); l.add_argument("--palette"); l.add_argument("--seed", type=int)
+    q = sub.add_parser("illustrazione", help="generate_illustration")
+    q.add_argument("descrizione", nargs="?"); q.add_argument("--immagine"); q.add_argument("--titolo"); q.add_argument("--sottotitolo"); q.add_argument("--formato", default="orizzontale"); q.add_argument("--inquadratura", default="auto")
+    q.add_argument("--varianti", type=int, default=1); q.add_argument("--soggetto", action="append"); q.add_argument("--posizione-titolo", default="auto"); q.add_argument("--carattere", default="auto"); q.add_argument("--effetto", default="auto")
+    q.add_argument("--stile", default="cartoon"); q.add_argument("--palette"); q.add_argument("--seed", type=int); q.add_argument("--riferimento-stile")
     sub.add_parser("quota", help="quota gratuita di oggi")
     a = ap.parse_args(argv)
     if a.cmd == "quota":
@@ -61,9 +66,13 @@ def main(argv=None) -> int:
             print(f"ERRORE — {e}", file=sys.stderr); return 2
         print(json.dumps({n: f.percorso for n, f in r.file.items()}, indent=1, ensure_ascii=False))
         return 0
-    if a.cmd in ("oggetto", "creatura", "logo"):
+    if a.cmd in ("oggetto", "creatura", "logo", "illustrazione"):
         try:
-            if a.cmd == "logo":
+            if a.cmd == "illustrazione":
+                r = generate_illustration(RichiestaIllustrazione(descrizione=a.descrizione, immagine=a.immagine, titolo=a.titolo, sottotitolo=a.sottotitolo, formato=a.formato, inquadratura=a.inquadratura, varianti=a.varianti,
+                                                                 soggetti=a.soggetto, posizione_titolo=a.posizione_titolo, carattere=a.carattere, effetto=a.effetto, stile=a.stile,
+                                                                 palette=a.palette.split(",") if a.palette else None, seed=a.seed, riferimento_stile=a.riferimento_stile))
+            elif a.cmd == "logo":
                 r = generate_logo(RichiestaLogo(nome=a.nome, simbolo=a.simbolo, immagine_simbolo=a.immagine_simbolo, motto=a.motto, contesto=a.contesto, disposizione=a.disposizione, forma=a.forma,
                                                 carattere=a.carattere, effetto=a.effetto, stile=a.stile, palette=a.palette.split(",") if a.palette else None, seed=a.seed))
             elif a.cmd == "creatura":

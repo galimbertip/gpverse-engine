@@ -25,9 +25,10 @@ from service.character import generate_character as _genera_personaggio, stima_n
 from service.background import generate_background as _genera_sfondo  # noqa: E402
 from service.creature import generate_creature as _genera_creatura  # noqa: E402
 from service.icone import ICONE  # noqa: E402
+from service.illustrazioni import generate_illustration as _genera_illustrazione  # noqa: E402
 from service.logo import generate_logo as _genera_logo  # noqa: E402
 from service.oggetti import generate_object as _genera_oggetto  # noqa: E402
-from service.models import RichiestaCreatura, RichiestaIcona, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
+from service.models import RichiestaCreatura, RichiestaIcona, RichiestaIllustrazione, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 from service.ui_kit import generate_icon as _genera_icona, generate_ui_kit as _genera_kit  # noqa: E402
 
@@ -165,6 +166,42 @@ def generate_creature(
 
 
 @mcp.tool(description=(
+    "Genera un'illustrazione completa per un gioco o una storia: copertina, schermata di apertura, scena con personaggi. Può ritrovare fino a tre personaggi già generati (soggetti). "
+    "Il titolo lo compone il servizio con caratteri veri, senza errori di lettere, nella zona più libera. Con immagine già fatta aggiunge solo il titolo e non consuma quota."
+))
+def generate_illustration(
+    descrizione: str | None = None,
+    titolo: str | None = None,
+    sottotitolo: str | None = None,
+    formato: str = "orizzontale",
+    inquadratura: str = "auto",
+    varianti: int = 1,
+    soggetti: list[str] | None = None,
+    immagine: str | None = None,
+    posizione_titolo: str = "auto",
+    carattere: str = "auto",
+    effetto: str = "auto",
+    stile: str = "cartoon",
+    palette: list[str] | None = None,
+    seed: int | None = None,
+    riferimento_stile: str | None = None,
+) -> list:
+    """descrizione: chi c'è, cosa fa, dove, che luce. formato: orizzontale | verticale | quadrato | copertina | panoramica. inquadratura: auto | ravvicinata | media | ampia. varianti: 1-4.
+    soggetti: URL https o data URL dei riferimenti di personaggi già generati, massimo 3. posizione_titolo: auto | alto | centro | basso. carattere: come in generate_logo. effetto: auto | rilievo | piatto."""
+    try:
+        r = _genera_illustrazione(RichiestaIllustrazione(descrizione=descrizione, titolo=titolo, sottotitolo=sottotitolo, formato=formato, inquadratura=inquadratura, varianti=varianti, soggetti=soggetti,
+                                                         immagine=immagine, posizione_titolo=posizione_titolo, carattere=carattere, effetto=effetto, stile=stile, palette=palette, seed=seed, riferimento_stile=riferimento_stile))
+    except (QuotaEsaurita, PianoNonGratuito) as e:
+        return [f"STOP — {e}"]
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    riassunto = {"id": r.id, "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None, "percorsi_sul_server": {k: v.percorso for k, v in r.file.items()},
+                 "neuroni_usati": r.metadati["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"], "metadati": r.metadati}
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1), ImmagineMCP(path=r.file["anteprima"].percorso)]
+
+
+@mcp.tool(description=(
     "Genera un logo completo per un gioco, una squadra o un'app. Il simbolo lo disegna un modello di immagini; il nome lo compone il servizio con caratteri veri, quindi non ha mai errori di lettere. "
     "Restituisce PNG trasparente e SVG, versioni bianca e nera a un colore, icona per app e un'anteprima. Senza simbolo, o con immagine_simbolo già pronta, non consuma quota."
 ))
@@ -295,7 +332,7 @@ def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
 
 @mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
 def service_info() -> dict:
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_logo", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_logo", "generate_illustration", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
 
 
 def main() -> None:

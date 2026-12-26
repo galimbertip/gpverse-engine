@@ -128,6 +128,13 @@ def test_simbolo_pronto_gratis(tmp_path, quota):
     assert f.prompt == [] and r.metadati["disposizione"] == "stemma" and r.metadati["generazione"]["neuroni"] == 0
 
 
+def test_simbolo_trasparente_resta_intatto(tmp_path, quota):
+    im = leone(); ImageDraw.Draw(im).ellipse((180, 220, 220, 260), fill=(0, 0, 0, 0)); p = tmp_path / "s.png"; im.save(p)         # un buco vero, che il ritaglio automatico non saprebbe
+    r = L.generate_logo(RichiestaLogo(nome="Leoni", immagine_simbolo=str(p)), cartella=tmp_path)
+    a = np.asarray(apri(r, "simbolo"))[..., 3]
+    assert a[230, 190] == 0 and a[100, 190] == 255 and "fondo del simbolo tolto" not in r.metadati["generazione"]["note"]
+
+
 def test_percorso_con_il_modello(tmp_path, quota):
     f = Fornitore(vuoti=1)
     r = L.generate_logo(RichiestaLogo(nome="Leoni FC", simbolo="testa di leone dorata", seed=4), fornitore=f, cartella=tmp_path); g = r.metadati["generazione"]

@@ -2,6 +2,15 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.10.0 — 2026-12-26
+Illustrazioni. La scena generata è da provare con il modello vero.
+- `generate_illustration`: copertine, schermate di apertura e scene; cinque formati allo stesso costo, da 1 a 4 varianti
+- fino a tre personaggi già generati come riferimento (`soggetti`)
+- titolo e sottotitolo in vettoriale nella zona più libera; anche da soli, trasparenti (PNG e SVG)
+- `immagine`: titolo su un'illustrazione già fatta, zero neuroni
+- bande nere o bianche ai bordi tolte; un solo rifacimento per le immagini vuote
+- loghi: niente sfumature grigie nelle versioni a un colore; i simboli già trasparenti non vengono più riscontornati
+
 ## V.0.9.1 — 2026-12-26
 Correzioni dopo la prima prova vera ("Leoni FC", 104 neuroni, riuscita al primo colpo).
 - versioni bianca e nera: ogni punto è pieno o vuoto; le grandi parti scure del simbolo non sbiadiscono più
