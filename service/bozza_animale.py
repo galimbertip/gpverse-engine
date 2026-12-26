@@ -27,11 +27,26 @@ class Pezzi:
     colori: tuple[np.ndarray, np.ndarray]   # colore lungo la zampa, dall'attacco al piede
     bordo: tuple[int, int, int]
     tratto: int
+    coda: Image.Image | None = None    # coda bassa, che scende dietro alle zampe: sta sotto alla coscia
 
 
 def _gruppi(v: np.ndarray, buco: int) -> list[np.ndarray]:
     i = np.flatnonzero(v)
     return np.split(i, np.flatnonzero(np.diff(i) > buco) + 1) if len(i) else []
+
+
+def _pezzo_piu_grande(m: np.ndarray) -> np.ndarray:
+    im = Image.fromarray((m * 255).astype(np.uint8)); meglio, quanti = np.zeros_like(m), 0
+    im = im.copy()
+    for n in range(1, 40):
+        a = np.asarray(im); y, x = np.unravel_index(int((a == 255).argmax()), a.shape)
+        if a[y, x] != 255:
+            break
+        ImageDraw.floodfill(im, (int(x), int(y)), n)
+        p = np.asarray(im) == n
+        if p.sum() > quanti:
+            meglio, quanti = p, p.sum()
+    return meglio
 
 
 def smonta(rif: Image.Image) -> Pezzi | None:
@@ -49,6 +64,7 @@ def smonta(rif: Image.Image) -> Pezzi | None:
         return None
     gambe = [g for g in _gruppi(fondo > pancia + (H - pancia) * .45, max(2, W // 40)) if len(g) > W * .02]
     dav = [g for g in gambe if g.mean() < W * .5]; die = [g for g in gambe if g.mean() >= W * .5]
+    die = [g for g in die if fondo[g].max() > H * .86]        # una coda che pende non arriva a terra
     if not dav or not die:
         return None
     f0, f1, h0 = int(dav[0][0]), int(dav[-1][-1]), int(die[0][0])
@@ -69,6 +85,11 @@ def smonta(rif: Image.Image) -> Pezzi | None:
     if not td or not tp:
         return None
     dietro = np.flatnonzero(m[int(min(H - 1, taglio_p + spesso * .1))])[-1]     # la natica, sotto la coda
+    # coda bassa (lupo, volpe): oltre il retro delle zampe c'è ancora figura. La natica è lì, non sulla punta della coda
+    retro = int(np.flatnonzero(m[int(H - (H - pancia) * .30):].any(0) & (np.arange(W) <= die[-1][-1]))[-1])
+    coda_bassa = dietro > retro + W * .06
+    if coda_bassa:
+        dietro = retro
     sx = float(np.mean([t.mean() for t in td])) if len(td) > 1 else float((td[0][0] + td[0][-1]) / 2)
     U = (dietro - sx) / 1.24
     if U < W * .2:
@@ -89,16 +110,25 @@ def smonta(rif: Image.Image) -> Pezzi | None:
             out.append(np.median(a[r, x0:x1, :3][z], axis=0) if z.sum() > 6 else (out[-1] if out else np.median(a[int(dorso + spesso * .5), f1:h0, :3], axis=0)))
         return np.array(out)
     ys_ = np.arange(H)[:, None]; xs_ = np.arange(W)[None, :]
-    c = a.copy()
+    c = a.copy(); coda = None
+    if coda_bassa:
+        t = a.copy(); t[..., 3][:, :max(0, int(retro - .10 * U))] = 0
+        t[..., 3][(xs_ <= retro + 1) & (ys_ > taglio_p + spesso * .10)] = 0
+        t[..., 3][~_pezzo_piu_grande(t[..., 3] > 100)] = 0             # via le schegge del tallone
+        coda = Image.fromarray(t); c[..., 3][:, retro + 2:] = 0
     c[..., 3][(ys_ > taglio_d) & (xs_ >= f0 - scarto) & (xs_ <= f1 + scarto)] = 0
     c[..., 3][(ys_ > taglio_p + spesso * .10) & (xs_ >= h0 - scarto)] = 0
     # la natica finisce tonda, non ad angolo
     ax, ay = dietro - .24 * U, taglio_p - spesso * .18
     c[..., 3][(ys_ > ay) & (xs_ > ax) & (((xs_ - ax) / (.24 * U + 2)) ** 2 + ((ys_ - ay) / (.26 * U)) ** 2 > 1)] = 0
+    # via le spine di contorno rimaste sotto la pancia dove c'era il gomito
+    o = Image.fromarray(((c[..., 3] > 100) * 255).astype(np.uint8)); n = 2 * max(1, round(W / 150)) + 1
+    o = np.asarray(o.filter(ImageFilter.MinFilter(n)).filter(ImageFilter.MaxFilter(n))) > 0
+    c[..., 3][~o & (ys_ > min(taglio_d, taglio_p) - spesso * .05)] = 0
     ld, lp = largo(td), largo(tp)
     sy, ay = taglio_d - spesso * .30, taglio_p - spesso * .18
     return Pezzi(Image.fromarray(c), (sx, sy), (float(ax), ay), float(H), (float(min(ld, 1.2 * lp)), float(min(lp, 1.3 * ld))),
-                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)))
+                 (colori(max(0, f0 - scarto), f1 + scarto, sy), colori(h0, W, ay)), tuple(int(x) for x in bordo), max(2, round(H / 120)), coda)
 
 
 def _piega(im: Image.Image, x0: float, x1: float, dy: float) -> Image.Image:
@@ -121,11 +151,16 @@ def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Im
     W, H = p.corpo.size
     mg = int(max(W, H) * .5)
     tela = Image.new("RGBA", (W + 2 * mg, H + 2 * mg)); tela.paste(p.corpo, (mg, mg))
+    coda = None
+    if p.coda is not None:
+        coda = Image.new("RGBA", tela.size); coda.paste(p.coda, (mg, mg))
     if passo == "galoppo":
         tela = _piega(tela, p.spalla[0] + mg, p.anca[0] + mg, .06 * U * math.cos(onda))
     cx, cy = (p.spalla[0] + p.anca[0]) / 2 + mg, (p.spalla[1] + p.anca[1]) / 2 + mg
     # guarda a sinistra: per alzare il davanti si gira in senso orario
     tela = tela.rotate(-inclina, Image.BICUBIC, center=(cx, cy))
+    if coda is not None:
+        coda = coda.rotate(-inclina, Image.BICUBIC, center=(cx, cy))
     r = math.radians(inclina)
 
     def gira(q):
@@ -175,6 +210,8 @@ def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Im
                     d.ellipse(((x - rr) * k, (y - rr) * k, (x + rr) * k, (y + rr) * k), fill=(*c, 255))
         return im.resize(tela.size, Image.LANCZOS)
     out = disegna(zampe[False], .74)
+    if coda is not None:
+        out.alpha_composite(coda)
     out.alpha_composite(disegna(zampe[True], 1, solo_bordo=True))       # il contorno sta sotto al corpo, il pelo sopra: nessun cerchio all'attacco
     out.alpha_composite(tela)
     out.alpha_composite(disegna(zampe[True], 1, senza_bordo=True))
@@ -186,3 +223,13 @@ def bozza(p: Pezzi, animazione: str, indice: int, totale: int) -> tuple[Image.Im
     out = Image.fromarray(b)
     bb = out.getbbox(); fig = out.crop(bb)
     return fig, {"unita": U, "sollevato": volo * U / fig.height, "centro_x": (cx - bb[0]) / fig.width}
+
+
+def fedelta(p: Pezzi, rif: Image.Image) -> float:
+    """Quanto la bozza rimessa in piedi coincide con l'animale di partenza (0-1), dalla pancia in su: lì si vedono coda e natica scambiate, le zampe cambiano comunque."""
+    k = p.corpo.width / max(1, rif.getbbox()[2] - rif.getbbox()[0])
+    r = rif.crop(rif.getbbox()); r = r.resize((max(1, round(r.width * k)), max(1, round(r.height * k))), Image.LANCZOS)
+    b, _ = bozza(p, "camminata", 0, 1)
+    h = int((p.spalla[1] + p.anca[1]) / 2 + .10 * math.dist(p.spalla, p.anca)); W = max(r.width, b.width)
+    x, y = (np.asarray(q.crop((0, 0, W, h)).getchannel("A")) > 100 for q in (r, b))
+    return float((x & y).sum() / max(1, (x | y).sum()))

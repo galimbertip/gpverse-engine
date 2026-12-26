@@ -259,3 +259,20 @@ def test_tinta_spostata_non_e_colore_perso_e_viene_corretta():
     b = np.asarray(intona(spento, rif)).astype(int); r = np.asarray(rif).astype(int)
     assert np.abs(b - r)[marrone].mean() < 4 < np.abs(np.asarray(spento).astype(int) - r)[marrone].mean()
     assert (b[100:120, 125:145, :3] == r[100:120, 125:145, :3]).all()
+
+
+def test_coda_bassa_resta_coda():
+    from service.bozza_animale import bozza, fedelta, smonta
+    from service.creature import BOZZA_FEDELE
+    base = riferimento_a_colori(); base = base.crop(base.getbbox()); W, H = base.size
+    im = Image.new("RGBA", (W + 90, H)); im.paste(base, (0, 0)); a = np.asarray(base.getchannel("A")) > 100
+    y = int(H * .42); x = int(np.flatnonzero(a[y])[-1])
+    senza = smonta(base)
+    ImageDraw.Draw(im).line([(x - 8, y), (x + 30, int(H * .55)), (x + 80, int(H * .62))], fill=(60, 60, 200, 255), width=24)
+    im = im.crop(im.getbbox()); p = smonta(im)
+    assert p is not None and p.coda is not None and senza.coda is None
+    k = p.corpo.width / im.width; k0 = senza.corpo.width / base.width
+    assert abs(p.anca[0] / k - senza.anca[0] / k0) < W * .06                    # l'anca non scivola sulla punta della coda
+    blu = lambda f: ((np.asarray(f)[..., 2] > 150) & (np.asarray(f)[..., 0] < 100)).sum()
+    assert all(blu(bozza(p, "corsa", i, 4)[0]) > blu(im) * k * k * .5 for i in range(4))
+    assert fedelta(p, im) > BOZZA_FEDELE

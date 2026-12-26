@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.7.4 — 2026-12-26
+Dalla prova del lupo: la coda bassa veniva scambiata per la natica, tagliata e sostituita da una coscia rotonda.
+- `smonta` riconosce la coda bassa e la tiene come pezzo a parte, dietro alla coscia
+- la bozza rimessa in piedi deve somigliare al riferimento, altrimenti si usa la sagoma
+- via le schegge di contorno rimaste al posto di gomito e tallone
+
 ## V.0.7.3 — 2026-12-26
 Dalla terza prova con il modello vero: pose rifinite bene, ma scartate tutte per errore (3 rifacimenti inutili).
 - `colore_perso` confronta famiglie di colore: prima scambiava il marrone del pelo con il rosso del collare

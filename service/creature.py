@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .character import _carica_immagine, _salva, _slug, _su_fondo
-from .bozza_animale import bozza, smonta
+from .bozza_animale import bozza, fedelta, smonta
 from .config import CONFIG
 from .imaging import _tieni_figura_principale, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna
 from .models import FileAsset, RichiestaCreatura, RisultatoCreatura
@@ -32,6 +32,7 @@ CELLA = 512
 MAX_RIFACIMENTI = 3
 FPS = {"fermo": 5, "camminata": 7, "corsa": 11}
 VISTE_CREATURA = {2: [("sinistra", None), ("destra", "sinistra")], 4: [("fronte", None), ("sinistra", None), ("destra", "sinistra"), ("retro", None)]}
+BOZZA_FEDELE = 0.94       # dalla pancia in su la bozza deve coincidere con il riferimento: 0,97-1,00 se smontata bene, 0,91 nel lupo senza coda del 26/12
 SOMIGLIANZA_MINIMA = {True: 0.72, False: 0.38}     # con la bozza (è l'animale stesso) e con il manichino: sotto, la posa disegnata non ha niente a che fare con quella chiesta
 
 
@@ -212,6 +213,8 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
         rif = ImageOps.mirror(rif)
     corpo = misura_corpo(rif)
     pezzi = smonta(rif) if req.animazione != "fermo" else None
+    if pezzi is not None and fedelta(pezzi, rif) < BOZZA_FEDELE:
+        pezzi = None                                    # smontato male (coda, natica o zampe scambiate): meglio la sagoma che una bozza deforme
     pelo = _colore_pelo(rif)
 
     # 2. pose
