@@ -109,6 +109,8 @@ def disegna_ala(misura: tuple[int, int], attacco: np.ndarray, coda: np.ndarray, 
     for giro in (0, 1):
         for (a, r0), (b, r1) in zip(braccio, braccio[1:]):
             for t in np.linspace(0, 1, max(2, int(np.linalg.norm(b - a) / 2))):
+                if giro == 0 and r0 == braccio[0][1] and t < .30:
+                    continue                                       # niente contorno all'attacco: l'ala nasce dalla spalla, non è appoggiata sopra
                 x, y = a + (b - a) * t; r = (r0 + (r1 - r0) * t) * U + (tratto * .5 if giro == 0 else -tratto * .5)
                 if r > 0:
                     d.ellipse(((x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k), fill=(*bordo, 255) if giro == 0 else tinta(ali.osso))

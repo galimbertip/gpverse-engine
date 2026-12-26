@@ -31,13 +31,13 @@ class Fornitore:
     nome = "finto-ali"
 
     def __init__(self, riferimenti):
-        self.rif, self.chiamate = list(riferimenti), []
+        self.rif, self.chiamate, self.riferimenti = list(riferimenti), [], []
 
     def testo(self, sistema, utente, max_token=300):
         return "a red dragon with orange wings and yellow horns"
 
     def genera(self, prompt, w, h, seed, riferimenti=None):
-        self.chiamate.append((prompt, w, h))
+        self.chiamate.append((prompt, w, h)); self.riferimenti.append(len(riferimenti or []))
         if riferimenti:
             im = riferimenti[0].copy()
         else:
@@ -98,6 +98,7 @@ def test_battito():
 def test_volo_completo(tmp_path, quota):
     f = Fornitore([drago()]); r = genera(tmp_path, f, animazione="volo"); g = r.metadati["generazione"]
     assert len(f.chiamate) == 2 and "wing" not in f.chiamate[0][0] and "keep both wings" in f.chiamate[1][0] and "scales" in f.chiamate[0][0]
+    assert f.riferimenti == [0, 1] and "airborne" in f.chiamate[1][0] and "walking on all fours" not in f.chiamate[1][0] and "image 1" not in f.chiamate[1][0]   # niente animale in piedi
     assert g["controlli"]["sinistra"]["difetti_prima"] == {} and g["ali"]["membrana"] == (230, 130, 45)
     assert r.metadati["animazione"]["nome"] == "volo" and "quota" in r.metadati["uso"]
     im = Image.open(r.file["sprite_sheet"].percorso)
@@ -116,3 +117,18 @@ def test_ali_gia_disegnate_si_riprova_una_volta(tmp_path, quota):
     with pytest.raises(RuntimeError, match="ali"):
         genera(tmp_path, f, animazione="volo")
     assert len(f.chiamate) == 2                                                          # si ferma prima di spendere per le pose
+
+
+@pytest.mark.parametrize("a_terra", [False, True])
+def test_coda_lunga_mai_tagliata(a_terra):
+    r = drago(a_terra); p = smonta(r); k = p.corpo.width / r.width; x = int(r.width * .74)
+    assert p.coda is not None
+    prima = (np.asarray(r.crop((x, 0, r.width, r.height)).getchannel("A")) > 100).sum() * k * k
+    assert abs((np.asarray(p.coda)[:, int(x * k):, 3] > 100).sum() / prima - 1) < .04
+
+
+def test_intona_non_inventa_colori():
+    from service.creature import intona
+    a = Image.new("RGBA", (120, 120), (150, 8, 6, 255)); b = Image.new("RGBA", (120, 120), (170, 40, 50, 255))
+    q = np.asarray(intona(a, b)).astype(int)
+    assert q[..., 2].max() <= 8 + 1                                                       # il blu quasi assente non si moltiplica: niente viola

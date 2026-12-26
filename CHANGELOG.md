@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.8.1 — 2026-12-26
+Dalla prima prova vera del drago: corpo e ali giusti, ma nel foglio a quattro il modello lo rimetteva in piedi con l'ombra a terra.
+- in volo il modello riceve solo la bozza, non più l'animale in piedi; la richiesta descrive una creatura in aria
+- bozza: coda che scende e risale tenuta intera, niente fasce di colore sulle zampe, ala senza contorno all'attacco
+- `intona` non può più spostare un colore oltre un terzo (contorni viola)
+
 ## V.0.8.0 — 2026-12-26
 Creature con le ali. Da provare con il modello vero.
 - animazione `volo`: quattro o otto fotogrammi di battito, zampe raccolte, corpo che sale quando le ali scendono

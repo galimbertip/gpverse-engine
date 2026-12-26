@@ -146,7 +146,7 @@ def intona(f: Image.Image, rif: Image.Image) -> Image.Image:
     croma = p / np.maximum(1, p.sum(-1, keepdims=True))
     d = np.abs(croma - da / da.sum()).max(-1)
     peso = np.clip((.16 - d) / .08, 0, 1)[..., None]                 # collare, muso e contorni restano come sono
-    x[..., :3] = np.clip(p * (1 + peso * (a_ / np.maximum(1, da) - 1)), 0, 255).astype(np.uint8)
+    x[..., :3] = np.clip(p * (1 + peso * (np.clip(a_ / np.maximum(1, da), .75, 1.33) - 1)), 0, 255).astype(np.uint8)
     return Image.fromarray(x)
 
 
@@ -255,6 +255,8 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
     righe, controlli, prompts = {}, {}, {}
     rifatti, finita = 0, False
     refs = [_su_fondo(rif, colore)] + ([stile_ref] if stile_ref is not None else [])
+    if req.animazione == "volo":
+        refs = refs[1:]                                 # l'animale in piedi tira le zampe a terra (prova vera del 26/12): in volo basta la bozza, che ne ha già l'aspetto
     for vista, specchio in VISTE_CREATURA[req.angolazioni]:
         if specchio:
             continue

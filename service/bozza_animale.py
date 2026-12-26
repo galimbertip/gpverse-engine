@@ -111,7 +111,8 @@ def smonta(rif: Image.Image) -> Pezzi | None:
     dietro = np.flatnonzero(m[int(min(H - 1, taglio_p + spesso * .1))])[-1]     # la natica, sotto la coda
     # coda bassa (lupo, volpe): oltre il retro delle zampe c'è ancora figura. La natica è lì, non sulla punta della coda
     retro = int(np.flatnonzero(m[int(H - (H - pancia) * .30):].any(0) & (np.arange(W) <= h1))[-1])
-    coda_bassa = dietro > retro + W * .06
+    sotto = m[int(max(0, taglio_p - spesso * .18)):].any(0)
+    coda_bassa = dietro > retro + W * .06 or bool(sotto[int(retro + W * .06):].any())      # anche una coda che scende e poi risale
     if coda_bassa:
         dietro = retro
     sx = float(np.mean([t.mean() for t in td])) if len(td) > 1 else float((td[0][0] + td[0][-1]) / 2)
@@ -134,7 +135,10 @@ def smonta(rif: Image.Image) -> Pezzi | None:
             out.append(np.median(a[r, x0:x1, :3][z], axis=0) if z.sum() > 6 else (out[-1] if out else np.median(a[int(dorso + spesso * .5), f1:h0, :3], axis=0)))
         # l'ultima fetta è quasi tutta unghie e contorno: il piede prende il colore appena sopra
         out[22:] = [out[21]] * 2
-        return np.array(out)
+        q = np.array(out); lisci = q.copy()                      # via le fasce sottili (ombre, linee dei muscoli); i calzini, che arrivano al piede, restano
+        for i in range(24):
+            lisci[i] = np.median(q[max(0, i - 3):min(24, i + 4)], axis=0)
+        return lisci
     ys_ = np.arange(H)[:, None]; xs_ = np.arange(W)[None, :]
     c = a.copy(); coda = None
     if coda_bassa:

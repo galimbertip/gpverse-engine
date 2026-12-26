@@ -458,6 +458,8 @@ def ripiego_traduzione_creatura(descr: str) -> str:
 
 
 QUATTRO_ZAMPE = "The animal is a real four-legged animal walking on all fours, with exactly four legs, one head and one tail; it is not a person and wears no clothes"
+IN_VOLO = ("The creature is airborne high in the sky with nothing beneath it: exactly four legs, one head, one tail and two wings, every foot hangs free in the air with relaxed toes, "
+           "no ground, no floor, no cast shadow, never standing")
 _VISTE_CREATURA = {
     "sinistra": "strict side profile facing the LEFT edge of the image: nose pointing left, tail on the right, only one eye visible",
     "fronte": "front view: the animal comes straight toward the viewer, face and chest squarely facing the camera, symmetrical, body hidden behind the chest",
@@ -498,13 +500,16 @@ def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, v
     dove = {1: "", 2: " side by side", 4: " in a 2 by 2 grid"}[quante]
     piedi = "real clawed feet with toes" if squame else "real paws with toes"
     pelle = "scales" if squame else "fur"
+    volo = passo == "volo"
     if bozza:
         inizio = [
             f"Image 0 is a rough draft of {'one pose' if quante == 1 else f'{quante} poses'} of the same animal{dove}, with crudely sketched legs. Redraw it as clean finished final art ({descr_en}): "
             "same place, same size and exactly the same pose, each of the four legs stays exactly where the draft has it, with the same bend.",
             f"Only improve the drawing of the legs{' and wings' if ali else ''}: natural muscular thighs and shoulders that blend smoothly into the body, slim lower legs, {piedi} instead of round stumps, no seams, no gaps. "
-            f"Head, face, ears, tail and markings stay as in the draft; image 1 shows how the finished {'feet' if squame else 'paws'} and {pelle} look.",
-            "The wings are part of the animal: keep both wings of the draft, same size, same angle, same color, joined to the back at the shoulder, with a strong arm bone and a finely drawn surface. Image 1 shows the animal before it got its wings." if ali else "",
+            f"Head, face, ears, tail and markings stay as in the draft{'' if volo else f"; image 1 shows how the finished {'feet' if squame else 'paws'} and {pelle} look"}.",
+            "Colors exactly as in the draft, equally bright and saturated, in every drawing; flat clean game art, not realistic, not glossy." if volo else "",
+            "The wings are part of the animal: keep both wings of the draft, same size, same angle, same color, joined to the back at the shoulder, with a strong arm bone and a finely drawn surface. Exactly two wings: where the draft has them pointing down, both point down and partly hide the legs, with no other wing above the back."
+            + ("" if volo else " Image 1 shows the animal before it got its wings.") if ali else "",
         ]
     else:
         inizio = [
@@ -515,10 +520,10 @@ def prompt_creatura_pose(descr_en: str, stile: str, palette: list[str] | None, v
         ]
     return " ".join(x for x in [
         *inizio,
-        "Use the art style of image 2." if con_stile_ref else "",
+        f"Use the art style of image {1 if volo else 2}." if con_stile_ref else "",
         f"Camera angle in every drawing: {_VISTE_CREATURA[vista]}.",
         "Wide empty space between the drawings, no lines between them." if quante > 1 else "",
-        QUATTRO_ZAMPE + ".", f"Motion: {_ANDATURE[passo]}.",
+        (IN_VOLO if volo else QUATTRO_ZAMPE) + ".", f"Motion: {_ANDATURE[passo]}.",
         "The two legs on the far side of the body are the same color, only slightly darker." if vista == "sinistra" else "",
         _stile_creatura(stile) + ".", palette_testo(palette) + "." if palette else "", _sfondo_creatura(chiave) + ".",
     ] if x)
