@@ -61,13 +61,17 @@ def generate_character(
     seed: int | None = None,
     riferimento_stile: str | None = None,
     cella: int = 128,
+    personaggio: str | None = None,
+    solo_vista: str | None = None,
 ) -> list:
     """descrizione: es. 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10'.
     stile: cartoon | semirealistico | pixel | anime | fumetto | dipinto | chibi | testo libero.
     angolazioni: 1, 2, 4 o 8. fotogrammi: 1-8. animazione: fermo | camminata | corsa | salto | attacco | tiro | esultanza.
-    palette: colori #rrggbb. seed: per riprodurre. riferimento_stile: immagine di stile (percorso, URL, data URL). cella: lato in px."""
+    palette: colori #rrggbb. seed: per riprodurre. riferimento_stile: immagine di stile (percorso, URL, data URL). cella: lato in px.
+    personaggio: il file `riferimento` di un personaggio già generato, per dargli un'altra animazione restando la stessa persona (costa meno).
+    solo_vista: lato | fronte, al posto di angolazioni, quando serve una sola vista (tiro: lato; esultanza: fronte)."""
     try:
-        req = RichiestaPersonaggio(descrizione=descrizione, stile=stile, angolazioni=angolazioni, fotogrammi=fotogrammi, animazione=animazione,
+        req = RichiestaPersonaggio(personaggio=personaggio, solo_vista=solo_vista, descrizione=descrizione, stile=stile, angolazioni=angolazioni, fotogrammi=fotogrammi, animazione=animazione,
                                    palette=palette, seed=seed, riferimento_stile=riferimento_stile, cella=cella)
         r = generate_character_impl(req)
     except (QuotaEsaurita, PianoNonGratuito) as e:

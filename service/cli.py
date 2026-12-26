@@ -30,6 +30,7 @@ def main(argv=None) -> int:
     p.add_argument("--stile", default="cartoon"); p.add_argument("--angolazioni", type=int, default=4, choices=[1, 2, 4, 8])
     p.add_argument("--fotogrammi", type=int, default=4); p.add_argument("--animazione", default="camminata")
     p.add_argument("--seed", type=int); p.add_argument("--palette"); p.add_argument("--riferimento-stile"); p.add_argument("--cella", type=int, default=128)
+    p.add_argument("--personaggio", help="riferimento.png di un personaggio già generato"); p.add_argument("--solo-vista", choices=["lato", "fronte"])
     o = sub.add_parser("oggetto", help="generate_object")
     o.add_argument("descrizione"); o.add_argument("--stile", default="cartoon"); o.add_argument("--vista", default="frontale", choices=["frontale", "tre_quarti", "laterale", "dall_alto"])
     o.add_argument("--formato", default="auto", choices=["auto", "quadrato", "largo", "alto"]); o.add_argument("--varianti", type=int, default=1)
@@ -88,7 +89,7 @@ def main(argv=None) -> int:
         print(json.dumps({**{n: f.percorso for n, f in r.file.items()}, "neuroni": r.metadati["generazione"]["neuroni"], "quota_rimasta": r.quota["neuroni_rimasti"]}, indent=1, ensure_ascii=False))
         return 0
     try:
-        req = RichiestaPersonaggio(descrizione=a.descrizione, stile=a.stile, angolazioni=a.angolazioni, fotogrammi=a.fotogrammi, animazione=a.animazione,
+        req = RichiestaPersonaggio(personaggio=a.personaggio, solo_vista=a.solo_vista, descrizione=a.descrizione, stile=a.stile, angolazioni=a.angolazioni, fotogrammi=a.fotogrammi, animazione=a.animazione,
                                    seed=a.seed, palette=a.palette.split(",") if a.palette else None, riferimento_stile=a.riferimento_stile, cella=a.cella)
         r = generate_character(req)
     except (QuotaEsaurita, PianoNonGratuito) as e:

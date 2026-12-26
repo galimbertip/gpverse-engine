@@ -29,6 +29,15 @@ VISTE = {
     8: [("fronte", _F, None), ("fronte_sinistra", _FL, None), ("fronte_destra", None, "fronte_sinistra"), ("sinistra", _L, None),
         ("destra", None, "sinistra"), ("retro_sinistra", _BL, None), ("retro_destra", None, "retro_sinistra"), ("retro", _B, None)],
 }
+
+
+def viste_richieste(angolazioni: int, solo: str | None = None) -> list[tuple]:
+    """Le viste del foglio; `solo` tiene quelle di lato (sinistra e destra) o quella di fronte."""
+    if solo == "lato":
+        return [v for v in VISTE[4] if v[0] in ("sinistra", "destra")]
+    return VISTE[1] if solo == "fronte" else VISTE[angolazioni]
+
+
 # viste in cui il viso guarda verso sinistra: il servizio controlla la direzione e, se serve, specchia
 GUARDA_A_SINISTRA = {"sinistra", "fronte_sinistra"}
 PROFILI = {"sinistra"}  # qui l'errore tipico è il fotogramma girato verso la camera; nelle altre viste è quello girato di spalle o viceversa
@@ -40,8 +49,8 @@ ANIMAZIONI = {
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
     "attacco": ("attack animation", "wind-up, strike, follow-through, recovery"),
-    "tiro": ("kicking a soccer ball animation", "run-up, plant foot, kick with the leg swinging through, follow-through"),
-    "esultanza": ("celebration animation", "arms raised in joy, jumping, fist pump"),
+    "tiro": ("kicking a soccer ball animation", "wind-up with the kicking leg swung far back and the knee bent, the kicking leg swinging down beside the planted leg, impact with the kicking leg straight in front, follow-through with the kicking leg high in front; no ball is drawn"),
+    "esultanza": ("celebration animation", "crouching before the jump, taking off with both arms raised, at the top of the jump with bent knees and both arms raised high and wide, landing with both arms still raised; big happy smile"),
 }
 
 # Fondo "green screen": un colore pieno che il personaggio non usa, così lo scontorno toglie TUTTO il fondo

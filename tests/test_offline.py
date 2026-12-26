@@ -359,7 +359,7 @@ def test_ombra_verde_tolta_e_bianco_con_riflesso_resta_bianco():
 
 def test_riga_di_spalle_usa_la_riga_frontale_come_guida(tmp_path, reg):
     f = FornitoreFinto()
-    generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, animazione="esultanza", seed=5, cella=64), fornitore=f, cartella=tmp_path)
+    generate_character(RichiestaPersonaggio(descrizione="calciatore alto", angolazioni=4, fotogrammi=4, animazione="salto", seed=5, cella=64), fornitore=f, cartella=tmp_path)
     retro = [c for c in f.chiamate if "seen from behind" in c[0] and "Image 1 shows" in c[0]]
     assert len(retro) == 1 and retro[0][3] == 2, "riga di spalle: riferimento + riga frontale"
 

@@ -38,6 +38,8 @@ Tool: `generate_character`, `generate_background`, `generate_object`, `generate_
 ```
 3. dopo ogni generazione: `python3 client/scarica.py <id> <cartella>` salva i file nel progetto.
 
+**Collegare le proprie app**: vedi [COLLEGARE_LE_APP.md](COLLEGARE_LE_APP.md).
+
 **REST**: `uvicorn api.main:app --port 8000` → OpenAPI su `/docs`, pagina di prova minima su `/debug`.
 ```bash
 curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/json' \
@@ -53,6 +55,8 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 | `angolazioni` | 1 · 2 · 4 · 8 (le viste destre sono specchiate dalle sinistre) |
 | `fotogrammi` | 1–8 |
 | `animazione` | `fermo` · `camminata` · `corsa` · `salto` · `attacco` · `tiro` · `esultanza` |
+| `personaggio` | il file `riferimento` di un personaggio già generato: nuova animazione, stessa persona, costo minore |
+| `solo_vista` | `lato` · `fronte`: solo quella vista, al posto di `angolazioni` |
 | `palette`, `seed`, `riferimento_stile`, `cella` | coerenza tra asset: stessi valori = stessa famiglia grafica |
 
 Costo: stima dal listino Cloudflare (104,20 neuroni per megapixel, minimo 1 megapixel per immagine; 21,48 per megapixel di riferimento).

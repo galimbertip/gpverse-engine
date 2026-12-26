@@ -21,6 +21,8 @@ class RichiestaPersonaggio(BaseModel):
     seed: Optional[int] = Field(None, ge=0, le=2**31 - 1, description="Stesso seed + stessi parametri = stessa famiglia grafica")
     riferimento_stile: Optional[str] = Field(None, description="Immagine di stile: percorso, URL https o data URL")
     cella: int = Field(128, ge=32, le=512, description="Lato in pixel di ogni cella del foglio sprite")
+    personaggio: Optional[str] = Field(None, description="Un personaggio già generato (il suo file `riferimento`), per un'altra animazione della stessa persona: percorso, URL https o data URL. Non si ridisegna, quindi costa meno")
+    solo_vista: Optional[Literal["lato", "fronte"]] = Field(None, description="Solo sinistra e destra (giochi visti di lato) o solo fronte: vale al posto di `angolazioni` e costa meno")
 
     @field_validator("palette")
     @classmethod

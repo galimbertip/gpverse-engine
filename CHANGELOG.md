@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.11.0 — 2026-12-26
+- `tiro` ed `esultanza` hanno sagome guida; il JSON dice in `animazione.salto` di quanto sollevare ogni fotogramma
+- `generate_character`: `personaggio` (riferimento già pronto) e `solo_vista` (`lato` · `fronte`)
+- `COLLEGARE_LE_APP.md`, `client/gpverse_app.py` e `client/gpverse_app.mjs`
+
 ## V.0.10.3 — 2026-12-26
 - `conteggio` in `/v1/quota` riporta il motivo preciso dato da Cloudflare, ripulito da chiave e identificativo del conto
 

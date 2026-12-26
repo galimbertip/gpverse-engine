@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.10.3"
+VERSIONE = "V.0.11.0"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,9 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.11.0": ["Personaggi: tiro ed esultanza seguono una sagoma guida, posa per posa",
+                 "personaggio: una nuova animazione per un personaggio già generato, senza ridisegnarlo; solo_vista: solo di lato o solo di fronte. Entrambi fanno spendere meno",
+                 "Guida e file pronti per collegare le proprie app (COLLEGARE_LE_APP.md)"],
     "V.0.10.3": ["Contatore dei neuroni: se la lettura non riesce, la quota riporta il motivo dato da Cloudflare, senza dati del conto"],
     "V.0.10.2": ["Contatore dei neuroni: legge il consumo vero da Cloudflare e non riparte più da zero a ogni riavvio (serve il permesso Account Analytics: Read)",
                  "Se non può leggerlo, la quota dice chiaramente che il conto è parziale e perché"],

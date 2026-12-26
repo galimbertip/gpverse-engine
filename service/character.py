@@ -26,10 +26,10 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
-from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, riga_manichini, stessa_misura
+from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
 from .ritocchi import altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, VISTE, calcio_non_americano, maglia_liscia, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -74,12 +74,13 @@ def _riga_w(n: int) -> int:
 
 
 def stima_neuroni(r: RichiestaPersonaggio) -> float:
-    uniche = [v for v in VISTE[r.angolazioni] if v[2] is None]
+    uniche = [v for v in viste_richieste(r.angolazioni, r.solo_vista) if v[2] is None]
     chiamate_riga = math.ceil(r.fotogrammi / FOTO_PER_CHIAMATA)
     per_riga = r.fotogrammi / chiamate_riga
     refs = [(375, 500)] + ([(500, 500)] if r.riferimento_stile else [])
     tot = costo_testo(len(SISTEMA_TRADUZIONE) + len(r.descrizione), 200)
-    tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
+    if not r.personaggio:
+        tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
     tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
     guidate = sum(ha_guida(r.animazione, v[0], r.fotogrammi) for v in uniche)
     if guidate:
@@ -102,6 +103,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         from .providers import CloudflareWorkersAI
         fornitore = CloudflareWorkersAI()
     t0 = time.time()
+    viste = viste_richieste(req.angolazioni, req.solo_vista)
+    gia_pronto = _carica_con_alfa(req.personaggio) if req.personaggio else None       # prima di spendere: un file sbagliato si scopre subito
     seed = req.seed if req.seed is not None else random.randint(1, 2**31 - 2)
 
     # il lavoro si fa solo se la quota basta per TUTTO (niente fogli a metà)
@@ -130,9 +133,9 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         descr_en = ripiego_traduzione(req.descrizione)
         log.append(f"traduzione di ripiego ({type(e).__name__})")
 
-    # nelle pose composte il numero di maglia lo disegna il servizio; nelle altre (tiro, esultanza…) il busto si gira e resta al modello
+    # nelle pose composte il numero di maglia lo disegna il servizio; nelle altre (esultanza, salto…) le braccia coprono il busto e resta al modello
     descr_completa, numero, colore_numero = descr_en, None, None
-    if req.animazione in ("fermo", "camminata", "corsa"):
+    if req.animazione in ("fermo", "camminata", "corsa", "tiro"):
         descr_en, numero, colore_numero = separa_numero(descr_en)
     liscia = maglia_liscia if numero else (lambda p: p)
 
@@ -141,20 +144,30 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     # 2. riferimento
     chiave = scegli_chiave(req.descrizione, descr_en)
     colore_chiave = CHIAVI[chiave][1]
-    p_rif = liscia(prompt_riferimento(descr_en, req.stile, req.palette, chiave))
-    if stile_ref is not None:
-        p_rif = "Use the art style of image 0. " + p_rif
-    g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
-    neuroni += g.neuroni
-    g.immagine.save(grezzi / "riferimento.jpg", quality=92)
-    rif_rgba, metodo_sc = scontorna(g.immagine, chiave=colore_chiave)
+    if gia_pronto is not None:
+        p_rif, modello_rif = None, None
+        if gia_pronto.getchannel("A").getextrema()[0] > 250:                  # disegno su fondo pieno
+            gia_pronto, metodo_sc = scontorna(gia_pronto.convert("RGB"))
+        else:
+            metodo_sc = "personaggio già pronto"
+        rif_rgba = gia_pronto
+        log.append("personaggio già pronto: non ridisegnato")
+    else:
+        p_rif = liscia(prompt_riferimento(descr_en, req.stile, req.palette, chiave))
+        if stile_ref is not None:
+            p_rif = "Use the art style of image 0. " + p_rif
+        g = fornitore.genera(p_rif, RIF_W, RIF_H, seed, [stile_ref] if stile_ref is not None else None)
+        neuroni += g.neuroni
+        g.immagine.save(grezzi / "riferimento.jpg", quality=92)
+        rif_rgba, metodo_sc = scontorna(g.immagine, chiave=colore_chiave)
+        modello_rif = g.modello
     rif_rgba = ritaglia(rif_rgba, 0.02)
 
     # 3. righe di pose
     righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
     rifacimenti = {"n": 0}
     refs_modello = [_su_fondo(rif_rgba, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
-    for nome, testo_vista, specchio in VISTE[req.angolazioni]:
+    for nome, testo_vista, specchio in viste:
         if specchio:
             continue
         frames = []
@@ -181,7 +194,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             if n == 1:
                 p = p.replace(f"Show 1 frames of a", "Show a single full-body pose from a")
             gr = fornitore.genera(p, _riga_w(n), RIGA_H, seed + c, refs_riga)
-            neuroni += gr.neuroni
+            neuroni += gr.neuroni; modello_righe = gr.modello
             righe_grezze[(nome, c)] = gr.immagine
             gr.immagine.save(grezzi / f"riga_{nome}_{c}.jpg", quality=92)
             riga_rgba, _ = scontorna(gr.immagine, chiave=colore_chiave)
@@ -199,7 +212,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 return sorted(set(fotogrammi_girati(fr)) | set(fotogrammi_di_profilo(fr, rif_rgba)))
 
         # di fronte e di spalle, con le sagome, basta un disegno buono: le altre pose si ricavano da quello (passo_frontale)
-        ricavabile = guidata and nome in ("fronte", "retro") and req.fotogrammi % 2 == 0
+        ricavabile = guidata and ripete(req.animazione) and nome in ("fronte", "retro") and req.fotogrammi % 2 == 0
 
         def anomali(fr):
             strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba))
@@ -248,6 +261,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono da copiare)"
             else:  # ancora sbagliato: copio la stessa fase del passo con l'altra gamba (a metà ciclo)
                 j = (i + len(frames) // 2) % len(frames)
+                if not ripete(req.animazione):               # un'azione non ha una fase gemella: vale il momento più vicino
+                    j = min(buoni, key=lambda b: abs(b - i))
                 j = j if j in buoni else buoni[0]
                 frames[i] = frames[j].copy(); info_rif[str(i)] = f"copiato dal fotogramma {j}"
         info_dir = {"fotogrammi_corretti": info_rif}
@@ -264,13 +279,14 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             frames = [ombra_gamba_lontana(f, req.animazione, nome, i, len(frames)) for i, f in enumerate(frames)]
         direzioni[nome] = info_dir
         righe_per_vista[nome] = frames
-    for nome, _, specchio in VISTE[req.angolazioni]:
+    for nome, _, specchio in viste:
         if specchio:
             righe_per_vista[nome] = [ImageOps.mirror(f) for f in righe_per_vista[specchio]]
     if numero:                      # dopo gli specchi, così il numero resta dritto
         righe_per_vista = {v: [stampa_numero(f, numero, v, colore_numero) for f in fr] for v, fr in righe_per_vista.items()}
-        rif_rgba = stampa_numero(rif_rgba, numero, "fronte", colore_numero)
-    ordine = [v[0] for v in VISTE[req.angolazioni]]
+        if gia_pronto is None:      # un personaggio già pronto ha già il suo numero
+            rif_rgba = stampa_numero(rif_rgba, numero, "fronte", colore_numero)
+    ordine = [v[0] for v in viste]
     righe = [righe_per_vista[n] for n in ordine]
 
     # 4. foglio
@@ -300,13 +316,13 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         "tipo": "personaggio", "id": job, "creato": datetime.now().astimezone().isoformat(timespec="seconds"),
         "descrizione": req.descrizione, "descrizione_modello": descr_completa, "numero_di_maglia": numero,
         "stile": req.stile, "stile_prompt": stile_testo(req.stile), "palette_richiesta": req.palette, "palette": pal, "seed": seed,
-        "riferimento_stile": bool(req.riferimento_stile),
+        "riferimento_stile": bool(req.riferimento_stile), "personaggio_gia_pronto": gia_pronto is not None,
         "foglio": {"larghezza": foglio.width, "altezza": foglio.height, "cella": {"w": cella[0], "h": cella[1]}, "colonne": req.fotogrammi, "righe": len(righe),
                    "ancora": info["ancora"], "scala": info["scala"]},
-        "animazione": {"nome": req.animazione, "fotogrammi": req.fotogrammi, "fps": fps, "ciclo": req.animazione in ("fermo", "camminata", "corsa", "esultanza")},
-        "angolazioni": [{"nome": n, "riga": i, "specchiata_da": s} for i, (n, _, s) in enumerate(VISTE[req.angolazioni])],
+        "animazione": {"nome": req.animazione, "fotogrammi": req.fotogrammi, "fps": fps, "ciclo": req.animazione in ("fermo", "camminata", "corsa", "esultanza"), "salto": salti(req.animazione, req.fotogrammi)},
+        "angolazioni": [{"nome": n, "riga": i, "specchiata_da": s} for i, (n, _, s) in enumerate(viste)],
         "fotogrammi": [{"angolazione": ordine[r], "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r in range(len(righe)) for f in range(len(righe[r]))],
-        "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": g.modello, "prompt_riferimento": p_rif, "prompt_righe": prompts_righe,
+        "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": modello_rif or modello_righe, "prompt_riferimento": p_rif, "prompt_righe": prompts_righe,
                         "scontorno": metodo_sc, "fondo": chiave, "controllo_direzione": direzioni, "separazione_fotogrammi": metodi_sep, "neuroni": round(neuroni, 1), "secondi": round(time.time() - t0, 1), "note": log},
     }
     jp = out / "sprite_sheet.json"

@@ -17,11 +17,40 @@ _PASSI = {
 }
 # fase del primo fotogramma, busto in avanti, ampiezza delle braccia, piega del gomito
 _MODI = {"corsa": (0.35, 10, 48, 95), "camminata": (0.0, 2, 26, 18)}
+# Azioni che non si ripetono: una riga per ogni momento, dall'inizio alla fine.
+# (busto in avanti, coscia e ginocchio della gamba vicina, della gamba lontana, braccio e gomito vicini, lontani, braccia aperte di lato, salto)
+_AZIONI = {
+    # si calcia con la gamba vicina alla camera: caricamento, discesa, impatto, accompagnamento
+    "tiro": [(14, -42, 78, 24, 12, 48, 35, -48, 30, 0, 0), (8, -12, 66, 8, 16, 14, 25, -20, 30, 0, 0),
+             (-6, 34, 10, -6, 12, -34, 25, 36, 30, 0, 0), (-14, 74, 6, -14, 8, -52, 20, 52, 35, 0, 0)],
+    # si raccoglie, stacca, è in alto con le ginocchia piegate, atterra a braccia alzate
+    "esultanza": [(12, 40, 74, 40, 74, -20, 60, -20, 60, 22, 0), (0, 4, 6, 4, 6, 0, 10, 0, 10, 140, .10),
+                  (0, 34, 96, 12, 70, 0, 8, 0, 8, 152, .24), (4, 14, 26, 14, 26, 0, 12, 0, 12, 146, 0)],
+}
+# da quale vista ogni azione si capisce, e quindi ha la sagoma guida
+_VISTE_AZIONI = {"tiro": {"sinistra", "fronte_sinistra", "retro_sinistra"}, "esultanza": {"fronte", "retro", "fronte_sinistra", "retro_sinistra"}}
 ANGOLO_VISTA = {"fronte": 0, "fronte_sinistra": 45, "sinistra": 90, "retro_sinistra": 135, "retro": 180}
 
 
 def ha_guida(animazione: str, vista: str, fotogrammi: int) -> bool:
+    if animazione in _AZIONI:
+        return vista in _VISTE_AZIONI[animazione] and fotogrammi >= 2
     return animazione in _PASSI and vista in ANGOLO_VISTA and fotogrammi >= 2
+
+
+def ripete(animazione: str) -> bool:
+    """Camminata e corsa sono cicli di due passi uguali: solo lì una posa si può ricavare da un'altra."""
+    return animazione in _PASSI
+
+
+def _azione(animazione: str, indice: int, totale: int) -> list[float]:
+    r = _AZIONI[animazione]; t = indice / max(1, totale - 1) * (len(r) - 1)
+    return [float(np.interp(t, range(len(r)), v)) for v in zip(*r)]
+
+
+def salti(animazione: str, totale: int) -> list[float]:
+    """Quanto è sollevato da terra ogni fotogramma, rispetto all'altezza del personaggio: nel foglio i piedi stanno tutti sulla stessa linea."""
+    return [round(_azione(animazione, i, totale)[-1], 3) for i in range(totale)] if animazione in _AZIONI else [0.0] * totale
 
 
 def _gamba(animazione: str, fase: float) -> tuple[float, float]:
@@ -31,6 +60,30 @@ def _gamba(animazione: str, fase: float) -> tuple[float, float]:
 
 # di fronte e di spalle la falcata non si vede: si parte un po' più avanti nel passo, dove un piede è sempre ben sollevato
 _ANTICIPO_FRONTALE = 0.12
+
+
+def _scheletro_azione(animazione: str, indice: int, totale: int) -> list[tuple[str, np.ndarray, np.ndarray, float, int]]:
+    busto, cv, gv, cl, gl, bv, ev, bl, el, aperte, _ = _azione(animazione, indice, totale)
+
+    def lungo(p, gradi, lunghezza, lato=0, apri=0.0):      # apri: 0 = nel piano del passo, 90 = di lato, 180 = in alto
+        a, o = math.radians(gradi), math.radians(apri)
+        return p + np.array([math.sin(a) * math.cos(o), math.sin(o) * lato, -math.cos(a) * math.cos(o)]) * lunghezza
+    bacino = np.array([0.0, 0, 0]); collo = lungo(bacino, 180 - busto, 0.30); testa = lungo(collo, 180 - busto * .5, 0.11)
+    seg = [("busto", bacino + [0, 0, 0.02], collo - [0, 0, 0.05], 0.15, 170), ("testa", testa, testa, 0.135, 205)]
+    for lato, coscia, ginocchio, b, gomito, grigio in ((1, cv, gv, bv, ev, 215), (-1, cl, gl, bl, el, 120)):
+        anca = bacino + [0, 0.055 * lato, 0]
+        gin = lungo(anca, coscia, 0.24); cav = lungo(gin, coscia - ginocchio, 0.23)
+        seg += [("coscia", anca, gin, 0.085, grigio), ("stinco", gin, cav, 0.06, grigio), ("piede", cav, lungo(cav, coscia - ginocchio + 90, 0.085), 0.05, grigio)]
+        spalla = collo + [0, 0.105 * lato, -0.045]; go = lungo(spalla, b, 0.155, lato, aperte)
+        mano = lungo(go, b + (0 if aperte > 60 else gomito), 0.15, lato, aperte + (gomito if aperte > 60 else 0))
+        seg += [("braccio", spalla, go, 0.055, grigio), ("avambraccio", go, mano, 0.045, grigio)]
+    return seg
+
+
+def _scheletro_di(animazione: str, vista: str, indice: int, totale: int, anticipo: bool = True):
+    if animazione in _AZIONI:
+        return _scheletro_azione(animazione, indice, totale)
+    return _scheletro(animazione, indice / totale + (_ANTICIPO_FRONTALE if anticipo and vista in ("fronte", "retro") else 0))
 
 
 def _scheletro(animazione: str, fase: float) -> list[tuple[str, np.ndarray, np.ndarray, float, int]]:
@@ -70,8 +123,7 @@ def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: in
         x, vicino = -p[0] * math.sin(a) + p[1] * math.cos(a), p[0] * math.cos(a) + p[1] * math.sin(a)
         # camera appena sollevata: ciò che è più vicino sta un po' più in basso (non di fronte: nasconderebbe il piede sollevato)
         return (lato / 2 + x * altezza) * k, (lato / 2 - (p[2] - vicino * (0 if vista == "fronte" else 0.12)) * altezza) * k, vicino
-    fase = indice / totale + (_ANTICIPO_FRONTALE if vista in ("fronte", "retro") else 0)
-    seg = [(schermo(p), schermo(q), s, g) for _, p, q, s, g in _scheletro(animazione, fase)]
+    seg = [(schermo(p), schermo(q), s, g) for _, p, q, s, g in _scheletro_di(animazione, vista, indice, totale)]
     for (x0, y0, _), (x1, y1, _), s, g in sorted(seg, key=lambda t: t[0][2] + t[1][2]):
         for bordo, col in ((5 * k, (30, 30, 30, 255)), (0, (g, g, g, 255))):
             r = s * altezza * k / 2 + bordo
@@ -92,7 +144,7 @@ def sagoma_gambe(animazione: str, vista: str, indice: int, totale: int, altezza:
     def schermo(p):
         vicino = p[0] * math.cos(a) + p[1] * math.sin(a)
         return lato / 2 + (-p[0] * math.sin(a) + p[1] * math.cos(a)) * altezza, lato / 2 - (p[2] - vicino * 0.12) * altezza
-    for parte, p, q, s, grigio in _scheletro(animazione, indice / totale):
+    for parte, p, q, s, grigio in _scheletro_di(animazione, vista, indice, totale, anticipo=False):
         p, q, r = schermo(p), schermo(q), s * altezza / 2 + 2.5
         da.line((*p, *q), fill=255, width=round(2 * r))
         for x, y in (p, q):
@@ -130,7 +182,7 @@ def stessa_misura(frames: list[Image.Image], animazione: str, vista: str) -> lis
     un po' più bassi che in passaggio). Il modello disegna alcune righe, e i fotogrammi rifatti, più grandi o più piccoli."""
     n = len(frames)
     altezze = [manichino(animazione, vista, i, n, 480).height for i in range(n)]
-    if vista in ("fronte", "retro"):         # qui il corpo resta dritto: altezza unica
+    if vista in ("fronte", "retro") and ripete(animazione):         # qui il corpo resta dritto: altezza unica
         altezze = [max(altezze)] * n
     out = []
     for f, h in zip(frames, altezze):
@@ -142,7 +194,7 @@ def fotogrammi_uguali(frames: list[Image.Image], animazione: str, vista: str) ->
     """Di profilo la falcata (gambe aperte) si alterna al passaggio (gambe raccolte), a un quarto di ciclo di distanza.
     Se due fotogrammi così hanno le gambe aperte uguali il personaggio scivola invece di correre: segnala quello più lontano dalla sua posa."""
     n = len(frames)
-    if n < 4 or vista != "sinistra" or not ha_guida(animazione, vista, n):
+    if n < 4 or vista != "sinistra" or not ripete(animazione) or not ha_guida(animazione, vista, n):
         return []
     q = round(n / 4)
     vere = [larghezza_passo(f) for f in frames]
