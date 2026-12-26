@@ -82,6 +82,19 @@ def test_titolo_piatto_su_fondo_confuso():
     assert d["velo"] >= .4 and d["contrasto"] >= 4.5                              # una sola riga chiara, sotto il sottotitolo, basta a chiedere il velo
 
 
+def test_titolo_non_copre_mai_il_viso():
+    """Caso vero: giocatore che salta con la testa nel cielo, coriandoli ovunque, prato libero in basso."""
+    q = Image.new("RGB", (1344, 768), (16, 26, 62)); d = ImageDraw.Draw(q); rng = np.random.default_rng(2)
+    d.rectangle((0, 650, 1344, 768), fill=(70, 130, 70))
+    d.ellipse((560, 60, 640, 190), fill=(205, 140, 85)); d.line((420, 40, 560, 220), fill=(205, 140, 85), width=44); d.line((640, 220, 830, 90), fill=(205, 140, 85), width=44)
+    d.rectangle((520, 190, 680, 400), fill=(240, 240, 240)); d.rectangle((510, 400, 670, 500), fill=(20, 20, 20))
+    for _ in range(140):
+        x, y = int(rng.integers(0, 1330)), int(rng.integers(0, 640)); d.rectangle((x, y, x + 8, y + 8), fill=tuple(int(v) for v in rng.integers(60, 255, 3)))
+    zona, x, y = I.posizione_titolo(q, .62, .12); assert zona == "basso"
+    dd = I.metti_titolo(q, "Notte allo stadio", None, "sportivo", "rilievo")[3]
+    assert not (dd["y"] < 380 and dd["x"] < 1280 and dd["x"] + dd["larghezza"] > 1120)
+
+
 def test_titolo_evita_personaggi_e_pali():
     q = Image.new("RGB", (1344, 768), (10, 12, 40)); d = ImageDraw.Draw(q); d.rectangle((0, 380, 1344, 768), fill=(0, 200, 0))
     d.rectangle((840, 30, 960, 120), fill="white"); d.rectangle((890, 120, 910, 420), fill=(90, 120, 150))             # riflettore in alto a destra
@@ -123,7 +136,7 @@ def test_personaggi_come_riferimento(tmp_path, quota):
     r = I.generate_illustration(R(descrizione="un calciatore esulta sotto la curva di notte", soggetti=[str(p), str(p)], riferimento_stile=str(st), titolo="Notte allo stadio", seed=3), fornitore=f, cartella=tmp_path)
     prompt, w, h, seed, refs = f.chiamate[0]
     assert (w, h, seed, len(refs)) == (1344, 768, 3, 3) and refs[0].mode == "RGB" and refs[0].getpixel((2, 2)) == (214, 214, 214) and refs[0].width < 160
-    assert "Image 0 shows the first character" in prompt and "Image 1 shows the second character" in prompt and "style of image 2" in prompt and "upper third" in prompt
+    assert "Image 0 shows the first character" in prompt and "Image 1 shows the second character" in prompt and "style of image 2" in prompt and "upper third" in prompt and "below that empty upper band" in prompt and "same shirt number" in prompt and "blank bands" in prompt
     assert "Notte allo" not in prompt and "night sky" in prompt and r.metadati["soggetti"] == 2
     assert {"illustrazione", "con_titolo", "titolo", "titolo_svg", "anteprima", "json"} <= set(r.file) and (r.file["con_titolo"].larghezza, r.file["illustrazione"].larghezza) == (2688, 1344)
     assert r.metadati["generazione"]["neuroni"] <= I.stima_neuroni_illustrazione(R(descrizione="un calciatore esulta sotto la curva di notte", soggetti=["a", "b"]))

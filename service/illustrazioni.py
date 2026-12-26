@@ -99,13 +99,24 @@ def _dettaglio(img: Image.Image) -> np.ndarray:
     return np.hypot(dx, dy)
 
 
+def _figure(img: Image.Image) -> np.ndarray:
+    """Quanto pesa coprire ogni punto, in piccolo: pelle e forme grandi. Coriandoli, pioggia e folla minuta spariscono con la mediana."""
+    p = img.convert("RGB").resize((128, max(16, round(128 * img.height / img.width))), Image.BOX).filter(ImageFilter.MedianFilter(5))
+    a = np.asarray(p).astype(float); r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    pelle = (r > 95) & (r > g * 1.12) & (g > b * 1.08) & (r - b > 38) & (r - b < 175) & (g > r * .42)
+    righe = np.median(a, axis=1, keepdims=True)                                       # il fondo di ogni riga: cielo, spalti, prato
+    diverso = np.clip((np.sqrt(((a - righe) ** 2).sum(-1)) - 45) / 90, 0, 1)
+    peso = np.linspace(1.7, .45, a.shape[0])[:, None]                                 # visi e mani stanno in alto, piedi e scarpe in basso
+    return np.maximum(pelle * peso, diverso * .45)
+
+
 def posizione_titolo(img: Image.Image, w: float, h: float, richiesta: str = "auto") -> tuple[str, float, float]:
     """Zona e angolo in alto a sinistra del titolo (quote dell'immagine), scegliendo il punto che copre meno disegno.
 
     In alto ci sono di solito cielo e sfondo, in basso i corpi: a parità vince l'alto. Di lato ci si sposta solo se conviene davvero."""
     m = MARGINE * min(1.0, img.width / img.height); mx = MARGINE * min(1.0, img.height / img.width)
     ys = {"alto": m, "centro": (1 - h) / 2, "basso": 1 - m - h}
-    d = _dettaglio(img); H, W = d.shape; medio = float(d.mean()) + 1e-6
+    d = _dettaglio(img); H, W = d.shape; medio = float(d.mean()) + 1e-6; fig = _figure(img); Hf, Wf = fig.shape
     xs = [(1 - w) / 2]
     if 1 - w - 2 * mx > .12:
         xs += [mx, 1 - mx - w]
@@ -113,7 +124,9 @@ def posizione_titolo(img: Image.Image, w: float, h: float, richiesta: str = "aut
     for zona in ("alto", "basso") if richiesta == "auto" else (richiesta,):
         for x in xs:
             y = ys[zona]; r = d[int(H * y):max(int(H * y) + 1, int(np.ceil(H * (y + h)))), int(W * x):int(np.ceil(W * (x + w)))]
-            costo = float(r.mean()) / medio * (1.0 if zona != "basso" else 1.6) + (.08 if zona == "basso" else 0) + (.12 if x != xs[0] else 0)
+            q = fig[int(Hf * y):max(int(Hf * y) + 1, int(np.ceil(Hf * (y + h)))), int(Wf * x):int(np.ceil(Wf * (x + w)))]
+            # coprire un viso o un corpo è molto peggio che coprire coriandoli o pubblico
+            costo = min(1.2, float(r.mean()) / medio) * .5 + float(q.mean()) * 6 + (.12 if zona == "basso" else 0) + (.12 if x != xs[0] else 0)
             prove.append((costo, zona, x, y))
     _, zona, x, y = min(prove, key=lambda p: p[0])
     return zona, x, y
@@ -121,8 +134,9 @@ def posizione_titolo(img: Image.Image, w: float, h: float, richiesta: str = "aut
 
 def _coperto(img: Image.Image, x: float, y: float, w: float, h: float) -> float:
     """Quanta parte del riquadro del titolo cade su qualcosa di disegnato (0 = fondo libero)."""
-    d = _dettaglio(img); H, W = d.shape
-    return float((d[int(H * y):int(np.ceil(H * (y + h))), int(W * x):int(np.ceil(W * (x + w)))] > 7).mean())
+    d, f = _dettaglio(img) > 7, _figure(img)
+    q = lambda m: float(m[int(m.shape[0] * y):int(np.ceil(m.shape[0] * (y + h))), int(m.shape[1] * x):int(np.ceil(m.shape[1] * (x + w)))].mean())
+    return q(d) * .3 + q(f)
 
 
 def _ombra(im: Image.Image, dove: str, x: float, y: float, w: float, h: float, scuro: tuple[int, int, int], forza: float) -> Image.Image:

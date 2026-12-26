@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.10.1 — 2026-12-26
+Correzioni dopo la prima prova vera (copertina "Notte allo stadio", 110 neuroni: personaggi giusti, ma titolo sul viso).
+- posizione del titolo: riconosce visi e corpi e li evita, ignora coriandoli e pubblico minuto
+- scena con titolo: inquadratura più larga, teste e mani fuori dalla fascia libera
+- cartelloni e striscioni dello stadio a tinta unita, senza scritte inventate; numero di maglia conservato
+
 ## V.0.10.0 — 2026-12-26
 Illustrazioni. La scena generata è da provare con il modello vero.
 - `generate_illustration`: copertine, schermate di apertura e scene; cinque formati allo stesso costo, da 1 a 4 varianti

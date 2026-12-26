@@ -471,6 +471,9 @@ _INQUADRATURE = {
 }
 
 
+_STADIO = re.compile(r"\b(stadium|soccer|football|pitch|arena|stands?)\b", re.I)
+
+
 def stile_illustrazione(stile: str | None) -> str:
     s = (stile or STILE_PREDEFINITO).strip()
     return STILI_ILLUSTRAZIONE.get(s.lower(), s)
@@ -479,7 +482,7 @@ def stile_illustrazione(stile: str | None) -> str:
 def prompt_illustrazione(descr_en: str, stile: str, palette: list[str] | None, inquadratura: str, soggetti: int, con_stile_ref: bool, zona_titolo: str | None, misura: tuple[int, int]) -> str:
     """La scena completa. Lo spazio per il titolo si chiede come cielo o sfondo tranquillo: la parola "title" farebbe scrivere delle lettere."""
     ordine = ("first", "second", "third")
-    chi = " ".join(f"Image {i} shows the {ordine[i]} character: draw this same character in the scene, with the same face, hair, body, clothes and colors, in a new pose that fits the action." for i in range(soggetti))
+    chi = " ".join(f"Image {i} shows the {ordine[i]} character: draw this same character in the scene, with the same face, hair, body, clothes and colors, and the same shirt number if there is one, in a new pose that fits the action." for i in range(soggetti))
     spazio = {"auto": "upper", "alto": "upper", "basso": "lower"}.get(zona_titolo or "")
     forma = "wide horizontal" if misura[0] > misura[1] * 1.1 else "tall vertical" if misura[1] > misura[0] * 1.1 else "square"
     return " ".join(x for x in [
@@ -487,11 +490,13 @@ def prompt_illustrazione(descr_en: str, stile: str, palette: list[str] | None, i
         "Each character appears only once; the plain gray behind the characters in the reference images is not part of the scene." if soggetti else "",
         _INQUADRATURE[inquadratura],
         "One clear focal point, strong silhouettes, depth with foreground, middle ground and background; the picture fills the whole canvas edge to edge.",
-        f"The {spazio} third of the picture is calm and uncluttered, only soft plain {'sky or background' if spazio == 'upper' else 'ground'}; heads and important details stay out of it." if spazio else "",
+        f"The {spazio} third of the picture is calm and uncluttered, only soft plain {'sky or background' if spazio == 'upper' else 'ground'}. "
+        + ("The camera is far enough back that every head and every raised hand stays below that empty upper band." if spazio == "upper" else "No body and no face reaches into it.") if spazio else "",
         f"Use the art style of image {soggetti} only for line work and coloring, not its subject." if con_stile_ref else "",
         stile_illustrazione(stile) + ".", palette_testo(palette),
         "Correct anatomy: every person has two arms, two legs and five fingers on each hand.",
-        "Pure picture with no text, no letters, no numbers, no title, no logo, no signature, no watermark, no border, no frame, no black bars, no panels."] if x)
+        "All advertising boards, banners and screens around the pitch are blank bands of one solid color, with nothing written or drawn on them." if _STADIO.search(descr_en) else "",
+        f"Pure picture with no text, no letters, {'' if soggetti else 'no numbers, '}no title, no logo, no signature, no watermark, no border, no frame, no black bars, no panels."] if x)
 
 
 # ---- creature a quattro zampe -----------------------------------------------------------------
