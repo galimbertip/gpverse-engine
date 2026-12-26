@@ -1,0 +1,4 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch(),p=await b.newPage({viewport:{width:1280,height:720}}),er=[];p.on('pageerror',e=>er.push(e.message));await p.goto('file://'+__dirname+'/../index.html');await p.click('#gioca');await p.waitForTimeout(700);
+const f=n=>p.screenshot({path:__dirname+'/scatti/c'+n+'.png'});await f(0);await p.keyboard.down('ArrowRight');await p.waitForTimeout(1300);for(let i=1;i<4;i++){await f(i);await p.waitForTimeout(90)}
+await p.keyboard.down('Space');await p.waitForTimeout(200);await p.keyboard.up('Space');await p.keyboard.up('ArrowRight');await p.waitForTimeout(700);await f(4);const x=await p.evaluate(()=>[scena.d.x-scena.g.x,scena.d.v]);await p.waitForTimeout(2500);await f(5);
+console.log(x,await p.evaluate(()=>[scena.d.x-scena.g.x,scena.d.y-scena.g.y,scena.d.v]),er);await b.close()})()

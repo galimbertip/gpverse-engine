@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8">
+<title>Notte allo stadio</title>
+<meta name="claude:search" content="Si apre con una copertina illustrata e il pulsante Gioca. Gioco di calcio 2D a scorrimento laterale in uno stadio notturno. Si muove un calciatore numero 10 in quattro direzioni, si porta avanti il pallone e si tira in porta tenendo premuto per caricare. Un cane marrone segue il giocatore e insegue il pallone. Un drago rosso vola sopra lo stadio e scende in picchiata a ogni gol. Stile cartoon, spalti colorati, riflettori, contatore dei gol. Soccer game, side scroller, football, dragon.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&display=swap">
+<style>
+:root{color-scheme:dark;--notte:#05061f;--prato:#00a800;--gesso:#fff;--giallo:#ffe100}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;height:100dvh;overflow:hidden;background:var(--prato);color:var(--gesso);font:600 18px/1.3 "Barlow Condensed","Arial Narrow",sans-serif;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#campo{position:relative;flex:1;max-height:125vw;background:var(--notte);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:0}
+header{position:absolute;inset:0 0 auto;display:flex;justify-content:space-between;align-items:flex-start;padding:12px;gap:12px;pointer-events:none}
+header>div{background:var(--notte);padding:8px 12px 9px}
+h1{margin:0;font-size:22px;line-height:1.1}
+header p{margin:3px 0 0;font-size:17px;color:#d5d9ff}
+.gol{text-align:right;font-size:18px;line-height:1}
+.gol b{display:block;font-weight:800;font-size:60px;line-height:.9;font-variant-numeric:tabular-nums}
+#urlo{position:absolute;inset:20% 0 auto;text-align:center;font-weight:800;font-size:clamp(56px,15vw,150px);line-height:1;color:var(--giallo);-webkit-text-stroke:10px #000;paint-order:stroke fill;opacity:0;transform:scale(.6);transition:opacity .15s,transform .25s cubic-bezier(.2,1.6,.4,1);pointer-events:none}
+#urlo.su{opacity:1;transform:none}
+#tocco{display:none;justify-content:space-between;align-items:center;padding:14px 26px 22px;touch-action:none}
+#leva{width:132px;height:132px;border-radius:50%;background:#006b00;border:4px solid #fff;position:relative;touch-action:none}
+#leva i{position:absolute;inset:36px;border-radius:50%;background:#fff}
+#tira{width:112px;height:112px;border-radius:50%;border:4px solid #000;background:var(--giallo);color:#000;font:800 30px "Barlow Condensed","Arial Narrow",sans-serif;touch-action:none}
+#tira:focus-visible{outline:4px solid #fff;outline-offset:3px}
+@media(pointer:coarse){#tocco{display:flex}.tasti{display:none}}
+@media(pointer:fine){.dita{display:none}}
+@media(pointer:coarse) and (orientation:landscape){#tocco{position:absolute;inset:auto 0 0;pointer-events:none}#tocco>*{pointer-events:auto;opacity:.82}}
+#copertina{position:fixed;inset:0;z-index:5;background:var(--notte);overflow:hidden;transition:opacity .35s,visibility .35s}
+#copertina.via{opacity:0;visibility:hidden}
+#copertina>img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 22%}
+#copertina .titolo{position:absolute;inset:5% 0 auto;margin:auto;width:min(62%,112dvh);height:auto}
+.via-libera{position:absolute;inset:auto 0 max(20px,5dvh);display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 16px;text-align:center}
+.via-libera p{margin:0;font-size:19px;background:var(--notte);padding:5px 12px 6px}
+#gioca{min-width:210px;min-height:68px;padding:6px 36px 9px;border:5px solid #000;border-radius:16px;background:var(--giallo);color:#000;font:800 42px/1 "Barlow Condensed","Arial Narrow",sans-serif;cursor:pointer;box-shadow:0 7px 0 #000}
+#gioca:hover{background:#fff07a}#gioca:active{transform:translateY(5px);box-shadow:0 2px 0 #000}
+#gioca:focus-visible{outline:4px solid #fff;outline-offset:4px}
+@media(orientation:portrait){#copertina>img:first-child{height:62dvh;object-position:53% 50%;-webkit-mask-image:linear-gradient(#000 86%,transparent);mask-image:linear-gradient(#000 86%,transparent)}
+#copertina .titolo{inset:63dvh 0 auto;width:min(92%,640px)}.via-libera{bottom:max(28px,8dvh);gap:16px}.via-libera p{padding:0}}
+@media(orientation:landscape) and (max-height:480px){#gioca{min-height:54px;font-size:32px;min-width:170px}.via-libera{gap:9px;bottom:16px;right:auto;left:max(8px,env(safe-area-inset-left));padding:0 8px}.via-libera p{font-size:17px}}
+@media(prefers-reduced-motion:reduce){#urlo,#copertina{transition:none}}
+</style></head><body>
+<section id="copertina" aria-label="Copertina"><img src="@@copertina@@" width="1344" height="768" alt="Il calciatore numero 10 salta a braccia alzate accanto al suo cane, davanti alla curva piena di tifosi"><img class="titolo" src="@@titolo@@" alt="Notte allo stadio">
+<div class="via-libera"><button id="gioca" type="button">Gioca</button><p class="tasti">Frecce per correre, spazio per tirare</p><p class="dita">Leva per correre, Tira per tirare</p></div></section>
+<main id="campo" inert><canvas id="tela" tabindex="0" aria-label="Campo di gioco"></canvas>
+<header><div><h1>Notte allo stadio</h1><p class="tasti">Frecce per correre, spazio per tirare: tieni premuto per più forza</p><p class="dita">Leva per correre, tieni premuto Tira per più forza</p></div>
+<div class="gol" aria-live="polite"><b id="punti">0</b>gol</div></header>
+<div id="urlo" aria-live="assertive"></div></main>
+<div id="tocco" inert><div id="leva"><i id="pomo"></i></div><button id="tira" type="button">Tira</button></div>
+<script>
+{
+// Immagini create da GPverse Graphics Service: giocatore e stadio V.0.6.8, cane V.0.7.3, drago V.0.8.1, copertina V.0.10.1
+const FILE = {
+  lontano: "@@lontano@@",
+  medio: "@@medio@@",
+  vicino: "@@vicino@@",
+  corsa: "@@corsa@@",
+  fermo: "@@fermo@@",
+  cane: "@@cane@@",
+  caneFermo: "@@caneFermo@@",
+  drago: "@@drago@@"
+};
+const $ = id => document.getElementById(id);
+const tela = $('tela'), c = tela.getContext('2d');
+const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+// Mondo: alto 660 unità, lungo LUNGO. x = lungo il campo, y = profondità (piedi), z = altezza da terra
+const ALTO = 660, LUNGO = 3400, SU = 462, GIU = 640, VEL = 330, PASSO = 40;
+const PORTA = {x: LUNGO - 330, su: 485, giu: 605, alta: 215, fonda: 105};
+const RIGHE = {giu: 0, sinistra: 1, destra: 2, su: 3};
+const g = {x: LUNGO / 2 - 90, y: 560, dx: 1, dy: 0, verso: 'destra', corsa: 0, fermo: 1};
+const p = {x: LUNGO / 2 + 40, y: 566, z: 0, vx: 0, vy: 0, vz: 0, r: 15, stato: 'gioco', attesa: 0};
+const S = {gioca: false, gol: 0, cam: 0, carica: -1, flash: 0, g, p};
+// il cane: insegue il pallone quando è libero, altrimenti segue il giocatore
+const d = {x: g.x - 210, y: 600, v: 0, verso: 1, corsa: 0, fermo: 1};
+S.d = d;
+// il drago: attraversa il cielo, sparisce, poi torna dall'altra parte; dopo un gol arriva subito e scende sul pubblico
+const r = {x: 0, y: 0, verso: -1, vola: false, attesa: 1.2, via: 0, festa: false, piega: 0, v: 165};
+let quota = 135;                                    // altezza di volo: appena sotto le scritte in alto
+S.r = r;
+window.scena = S;
+
+// La linea di porta è inclinata per dare profondità: più lontano, più in fuori
+const lineaPorta = (y, lato) => lato > 0 ? PORTA.x + (PORTA.giu - y) * .5 : LUNGO - PORTA.x - (PORTA.giu - y) * .5;
+
+// ---- comandi
+const giu = new Set(), leva = {x: 0, y: 0};
+const TASTI = {ArrowLeft: 's', KeyA: 's', ArrowRight: 'd', KeyD: 'd', ArrowUp: 'n', KeyW: 'n', ArrowDown: 'b', KeyS: 'b', Space: 'tira'};
+addEventListener('keydown', e => {
+  const t = TASTI[e.code]; if (!S.gioca || !t || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault(); if (t === 'tira') { if (!e.repeat) S.carica = 0; } else giu.add(t);
+});
+addEventListener('keyup', e => { if (!S.gioca) return; const t = TASTI[e.code]; if (t === 'tira') { e.preventDefault(); tira(); } else giu.delete(t); });
+const lascia = () => { giu.clear(); leva.x = leva.y = 0; S.carica = -1; $('pomo').style.transform = ''; };
+addEventListener('blur', lascia);
+addEventListener('contextmenu', e => e.preventDefault());
+const muoviLeva = e => {
+  const b = $('leva').getBoundingClientRect(), R = 46;
+  let x = e.clientX - b.left - b.width / 2, y = e.clientY - b.top - b.height / 2;
+  const d = Math.hypot(x, y); if (d > R) { x *= R / d; y *= R / d; }
+  leva.x = d < 10 ? 0 : x / R; leva.y = d < 10 ? 0 : y / R;
+  $('pomo').style.transform = `translate(${x}px,${y}px)`;
+};
+$('leva').addEventListener('pointerdown', e => { $('leva').setPointerCapture(e.pointerId); muoviLeva(e); });
+$('leva').addEventListener('pointermove', e => { if ($('leva').hasPointerCapture(e.pointerId)) muoviLeva(e); });
+for (const n of ['pointerup', 'pointercancel']) $('leva').addEventListener(n, () => { leva.x = leva.y = 0; $('pomo').style.transform = ''; });
+$('tira').addEventListener('pointerdown', e => { $('tira').setPointerCapture(e.pointerId); S.carica = 0; });
+$('tira').addEventListener('pointerup', () => tira());
+$('tira').addEventListener('pointercancel', () => { S.carica = -1; });
+
+const vicino = () => p.stato === 'gioco' && p.z < 60 && Math.hypot(p.x - g.x, (p.y - g.y) * 1.5) < 95;
+function tira() {
+  const f = S.carica; S.carica = -1;
+  if (f < 0 || !vicino()) return;
+  const v = 560 + 760 * f;
+  p.vx = g.dx * v; p.vy = g.dy * v * .5; p.vz = 100 + 560 * f; p.z = Math.max(p.z, 1);
+  // tiro dritto: una piccola correzione verso lo specchio della porta
+  if (!g.dy) { const m = Math.min(PORTA.giu - 25, Math.max(PORTA.su + 20, p.y)); p.vy = (m - p.y) * 1.6; }
+}
+
+// ---- pallone: 12 macchie sui vertici di un icosaedro
+const F = (1 + Math.sqrt(5)) / 2, N = Math.hypot(1, F);
+let macchie = [];
+for (const a of [-1, 1]) for (const b of [-F, F]) macchie.push([0, a / N, b / N], [a / N, b / N, 0], [b / N, 0, a / N]);
+function rotola(dx, dy) {
+  const d = Math.hypot(dx, dy); if (d < .01) return;
+  const k = [dy / d, -dx / d, 0], a = -d / p.r, s = Math.sin(a), q = Math.cos(a);
+  macchie = macchie.map(v => {
+    const kv = k[0] * v[0] + k[1] * v[1], x = [k[1] * v[2], -k[0] * v[2], k[0] * v[1] - k[1] * v[0]];
+    return v.map((n, i) => n * q + x[i] * s + k[i] * kv * (1 - q));
+  });
+}
+
+function urla(t, ms) { $('urlo').textContent = t; $('urlo').classList.add('su'); clearTimeout(urla.t); urla.t = setTimeout(() => $('urlo').classList.remove('su'), ms); }
+
+function rimetti() {
+  const verso = g.x > LUNGO / 2 ? -1 : 1;
+  Object.assign(p, {x: g.x + verso * 170, y: 560, z: 240, vx: 0, vy: 0, vz: 0, stato: 'gioco'});
+}
+
+const LONTANO_DRAGO = .3, GRANDE_DRAGO = .72;       // quanto segue l'inquadratura, misura nella scena
+const FUORI = 384 * GRANDE_DRAGO / 2 + 10;          // distanza dal bordo a cui non si vede più
+function parti(festa) { r.verso *= -1; r.vola = true; r.festa = festa; r.via = 0; r.x = S.cam * LONTANO_DRAGO + (r.verso > 0 ? -FUORI : largo + FUORI); }
+function muoviDrago(t) {
+  if (!r.vola) { if ((r.attesa -= t) <= 0) parti(false); return; }
+  r.via += t; r.x += r.verso * r.v * t;
+  const s = r.x - S.cam * LONTANO_DRAGO, k = Math.min(1, Math.max(0, (s + FUORI) / (largo + 2 * FUORI)));
+  // in festa scende fin davanti agli spalti e risale; altrimenti ondeggia appena
+  const y = quota + (calmo ? 0 : r.festa ? Math.sin(k * Math.PI) ** 2 * (287 - quota) : Math.sin(r.via * 1.1) * 14), a = calmo || !r.festa ? 0 : Math.sin(k * 2 * Math.PI) * .3;
+  // all'ingresso è già al suo posto; se il gol arriva a metà passaggio ci va con dolcezza
+  const q = r.via <= t * 1.5 ? 1 : 1 - Math.exp(-5 * t);
+  r.y += (y - r.y) * q; r.piega += (a - r.piega) * q; r.v += ((r.festa ? 430 : 165) - r.v) * q;
+  if (r.verso > 0 ? s > largo + FUORI : s < -FUORI) { r.vola = false; r.attesa = 5 + Math.random() * 5; }
+}
+function gridaDrago() { if (!r.vola) parti(true); else if (!r.festa) { r.festa = true; } }
+
+const CICLO_CANE = 401, GRANDE_CANE = .5;          // pixel_per_ciclo del foglio, misura nella scena
+function muoviCane(t) {
+  const libero = p.stato === 'gioco' && Math.hypot(p.vx, p.vy) > 40 && Math.hypot(p.x - g.x, p.y - g.y) > 170;
+  let tx, ty;
+  if (libero) { const l = p.x > d.x ? 1 : -1; tx = p.x - l * 95; ty = p.y + 14; }
+  else { const l = d.x > g.x ? 1 : -1; tx = g.x + l * 150; ty = g.y + (g.y > 600 ? -34 : 30); }
+  tx = Math.min(lineaPorta(ty, 1) - 90, Math.max(lineaPorta(ty, -1) + 90, tx)); ty = Math.min(GIU, Math.max(SU, ty));
+  const x = tx - d.x, y = ty - d.y, m = Math.hypot(x, y * 1.6);
+  if (d.v === 0 && m < 70) { d.fermo += t; d.corsa = 0; return; }          // riparte solo se il bersaglio si allontana davvero
+  const meta = m < 12 ? 0 : Math.min(libero ? 560 : 430, 110 + m * 2.2);
+  d.v += Math.max(-1400 * t, Math.min(1400 * t, meta - d.v));
+  if (m < 12) { d.v = 0; d.fermo = 0; d.verso = g.x > d.x ? 1 : -1; return; }
+  const k = Math.min(1, d.v * t / m);
+  d.x += x * k; d.y += y * k; d.fermo = 0; d.corsa += d.v * t;
+  if (Math.abs(x) > 8) d.verso = x > 0 ? 1 : -1;
+}
+
+function passo(t) {
+  muoviCane(t); muoviDrago(t);
+  // giocatore
+  let mx = (giu.has('d') - giu.has('s')) || leva.x, my = (giu.has('b') - giu.has('n')) || leva.y;
+  const m = Math.hypot(mx, my), corre = m > .15;
+  if (corre) {
+    if (m > 1) { mx /= m; my /= m; }
+    // direzione del tiro: otto direzioni nette, anche con la leva
+    const a = Math.round(Math.atan2(my, mx) / (Math.PI / 4)) * Math.PI / 4;
+    g.dx = Math.round(Math.cos(a) * 100) / 100; g.dy = Math.round(Math.sin(a) * 100) / 100;
+    g.verso = Math.abs(mx) >= Math.abs(my) * .7 ? (mx > 0 ? 'destra' : 'sinistra') : (my > 0 ? 'giu' : 'su');
+    const x0 = g.x, y0 = g.y;
+    g.x += mx * VEL * t; g.y += my * VEL * .62 * t;
+    g.y = Math.min(GIU, Math.max(SU, g.y));
+    g.x = Math.min(lineaPorta(g.y, 1) - 50, Math.max(lineaPorta(g.y, -1) + 50, g.x));
+    g.corsa += Math.hypot(g.x - x0, (g.y - y0) * 1.4); g.fermo = 0;
+  } else { g.fermo += t; g.corsa = 0; }
+  if (S.carica >= 0) S.carica = Math.min(1, S.carica + t / .8);
+
+  // conduzione: il pallone viene spinto poco avanti
+  if (corre && p.stato === 'gioco' && p.z < 30 && Math.hypot(p.x - g.x - mx * 16, (p.y - g.y - my * 8) * 1.6) < 40) {
+    p.vx = mx * VEL * 1.3; p.vy = my * VEL * .8; if (!my) p.vy = (g.y + 6 - p.y) * 5;
+  }
+  // pallone
+  const x0 = p.x, y0 = p.y;
+  p.x += p.vx * t; p.y += p.vy * t; p.z += p.vz * t;
+  if (p.z > 0) p.vz -= 900 * t;
+  if (p.z <= 0) { p.z = 0; p.vz = p.vz < -90 ? -p.vz * .5 : 0; const a = Math.exp(-1.5 * t); p.vx *= a; p.vy *= a; }
+  if (Math.hypot(p.vx, p.vy) < 6) p.vx = p.vy = 0;
+  if (p.y < SU || p.y > GIU + 5) { p.y = Math.min(GIU + 5, Math.max(SU, p.y)); p.vy *= -.6; }
+  rotola(p.x - x0, p.y - y0);
+
+  const lato = p.x > LUNGO / 2 ? 1 : -1, oltre = (p.x - lineaPorta(p.y, lato)) * lato;
+  if (p.stato === 'gioco' && oltre > 0) {
+    if (p.y > PORTA.su && p.y < PORTA.giu && p.z < PORTA.alta - 8) {
+      p.stato = 'rete'; p.attesa = 1.9; S.gol++; S.flash = calmo ? 0 : 1.8; $('punti').textContent = S.gol; urla('GOL!', 1500); gridaDrago();
+    } else { p.stato = 'fuori'; p.attesa = 1.1; urla('Fuori', 900); }
+  }
+  if (p.stato === 'rete') {
+    p.vx *= Math.exp(-5 * t); p.vy *= Math.exp(-5 * t);
+    const max = PORTA.fonda * (1 - p.z / PORTA.alta * .55) - p.r;
+    if (oltre > max) { p.x -= (oltre - max) * lato; p.vx = 0; }
+    p.y = Math.min(PORTA.giu - 12, Math.max(PORTA.su + 8, p.y));
+  }
+  if (p.stato !== 'gioco' && (p.attesa -= t) <= 0) rimetti();
+  if (S.flash > 0) S.flash -= t;
+}
+
+// ---- disegno
+let img = {}, scala = 1, largo = 800;
+const misura = () => {
+  const b = $('campo').getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  tela.width = Math.max(1, Math.round(b.width * d)); tela.height = Math.max(1, Math.round(b.height * d));
+  scala = tela.height / ALTO; largo = tela.width / scala;
+  quota = Math.min(215, $('campo').querySelector('header').firstElementChild.getBoundingClientRect().bottom * ALTO / b.height + 62);
+};
+function strato(im, fattore, sy, sh, dy, dh) {
+  const w = im.width, x0 = -((S.cam * fattore) % w);
+  // un pixel di schermo in più evita fessure tra le ripetizioni
+  for (let x = x0; x < largo; x += w) c.drawImage(im, 0, sy, w, sh, x, dy, w + 1 / scala, dh);
+}
+function linea(...q) { c.beginPath(); for (let i = 0; i < q.length; i += 2) c[i ? 'lineTo' : 'moveTo'](q[i], q[i + 1]); c.stroke(); }
+function ombra(x, y, r, a) { c.fillStyle = `rgba(0,40,0,${a})`; c.beginPath(); c.ellipse(x, y, r, r * .28, 0, 0, 7); c.fill(); }
+
+function segni() {
+  c.strokeStyle = '#fff'; c.lineWidth = 6;
+  const m = LUNGO / 2;
+  linea(m + 48, 438, m - 60, ALTO);
+  c.beginPath(); c.ellipse(m, 548, 190, 62, 0, 0, 7); c.stroke();
+  for (const l of [1, -1]) {
+    const q = y => lineaPorta(y, l);
+    linea(q(438), 438, q(ALTO), ALTO);
+    linea(q(462), 462, q(462) - l * 330, 462, q(632) - l * 330, 632, q(632), 632);
+  }
+}
+// quattro angoli della porta davanti (a terra) e dietro
+function porta(l, davanti) {
+  const {su, giu, alta, fonda} = PORTA, xs = lineaPorta(su, l), xg = lineaPorta(giu, l), f = fonda * l, t = f * .45;
+  const rete = (A, B, C, D) => {           // quadrilatero A-B-C-D riempito di maglie
+    const tra = (P, Q, k) => [P[0] + (Q[0] - P[0]) * k, P[1] + (Q[1] - P[1]) * k];
+    c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.6;
+    for (let i = 0; i <= 9; i++) { const k = i / 9; linea(...tra(A, B, k), ...tra(D, C, k)); linea(...tra(A, D, k), ...tra(B, C, k)); }
+  };
+  const palo = (...q) => { c.lineCap = 'round'; c.strokeStyle = '#000'; c.lineWidth = 15; linea(...q); c.strokeStyle = '#fff'; c.lineWidth = 9; linea(...q); };
+  if (!davanti) {
+    rete([xs, su], [xs + f, su], [xs + t, su - alta], [xs, su - alta]);
+    rete([xs + f, su], [xg + f, giu], [xg + t, giu - alta], [xs + t, su - alta]);
+    palo(xs, su, xs, su - alta);
+  } else {
+    rete([xs, su - alta], [xs + t, su - alta], [xg + t, giu - alta], [xg, giu - alta]);
+    rete([xg, giu], [xg + f, giu], [xg + t, giu - alta], [xg, giu - alta]);
+    palo(xs, su - alta, xg, giu - alta, xg, giu);
+  }
+}
+const grande = y => .56 + (y - SU) / (GIU - SU) * .1;     // più vicino, un po' più grande
+function giocatore() {
+  const k = grande(g.y), corre = g.fermo < .02;
+  ombra(g.x, g.y - 1, 92 * k, .38);
+  if (!corre && (g.fermo > .45 || g.verso === 'giu')) {    // da fermo si gira verso di noi
+    const h = 341 * k, w = h * img.fermo.width / img.fermo.height;
+    c.drawImage(img.fermo, g.x - w / 2, g.y - h, w, h); return;
+  }
+  const n = Math.floor(g.corsa / PASSO) % 4;
+  c.drawImage(img.corsa, n * 384, RIGHE[g.verso] * 384, 384, 384, g.x - 192 * k, g.y - 368 * k, 384 * k, 384 * k);
+}
+function pallone() {
+  const k = grande(p.y) / .61, r = p.r * k, y = p.y - r - p.z;
+  ombra(p.x, p.y, r * (1.1 + p.z / 400), .4 - Math.min(.25, p.z / 900));
+  c.save(); c.translate(p.x, y);
+  c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = '#fff'; c.fill(); c.save(); c.clip();
+  c.fillStyle = '#15151c';
+  for (const v of macchie) if (v[2] > -.15) {
+    c.save(); c.translate(v[0] * r, v[1] * r); c.rotate(Math.atan2(v[1], v[0])); c.scale(Math.max(.2, v[2]), 1);
+    c.beginPath(); for (let i = 0; i < 5; i++) c.lineTo(Math.cos(i * 1.2566) * r * .37, Math.sin(i * 1.2566) * r * .37); c.fill(); c.restore();
+  }
+  c.fillStyle = 'rgba(20,30,90,.2)'; c.beginPath(); c.arc(0, 0, r, 0, 2 * Math.PI); c.closePath(); c.moveTo(-r * .3 + r * 1.02, -r * .35); c.arc(-r * .3, -r * .35, r * 1.02, 0, 2 * Math.PI); c.fill('evenodd');
+  c.restore(); c.beginPath(); c.arc(0, 0, r, 0, 7); c.lineWidth = 2.4; c.strokeStyle = '#000'; c.stroke(); c.restore();
+}
+function disegna() {
+  c.setTransform(scala, 0, 0, scala, 0, 0);
+  strato(img.lontano, .1, 0, 512, 0, 512);
+  strato(img.medio, .55, 0, 512, 0, 512);
+  if (S.flash > 0) for (let i = 0; i < 9; i++) {          // lampi delle macchine fotografiche tra il pubblico
+    const x = Math.random() * largo, y = 235 + Math.random() * 110, r = 5 + Math.random() * 9;
+    c.fillStyle = '#fff'; c.beginPath(); for (let j = 0; j < 8; j++) { const q = j % 2 ? r * .25 : r; c.lineTo(x + Math.cos(j * .7854) * q, y + Math.sin(j * .7854) * q); } c.fill();
+  }
+  drago();
+  strato(img.vicino, 1, 0, 446, 0, 446);
+  strato(img.vicino, 1, 446, 64, 446, ALTO - 446);         // il prato vicino, allungato fino in fondo
+  c.translate(-S.cam, 0);
+  segni(); porta(1, false); porta(-1, false);
+  // chi è più lontano si disegna prima; in rete il pallone sta dietro alle maglie
+  const inRete = p.stato === 'rete';
+  if (inRete) pallone();
+  porta(1, true); porta(-1, true);
+  const figure = [[g.y, giocatore], [d.y, cane]];
+  if (!inRete) figure.push([p.y + (p.y === g.y ? 1 : 0), pallone]);
+  figure.sort((a, b) => a[0] - b[0]).forEach(f => f[1]());
+  if (S.carica >= 0) {
+    const y = g.y - 368 * grande(g.y) - 8;
+    c.fillStyle = '#000'; c.fillRect(g.x - 53, y - 3, 106, 18);
+    c.fillStyle = vicino() ? '#ffe100' : '#8d8d99'; c.fillRect(g.x - 50, y, 100 * S.carica, 12);
+  }
+}
+function drago() {
+  if (!r.vola) return;
+  const m = 384 * GRANDE_DRAGO, n = Math.floor(r.via * (r.festa ? 11 : 8)) % 4;
+  c.save(); c.translate(r.x - S.cam * LONTANO_DRAGO, r.y); c.rotate(r.piega);
+  c.drawImage(img.drago, n * 384, (r.verso > 0 ? 1 : 0) * 384, 384, 384, -m / 2, -m * .5, m, m); c.restore();
+}
+function cane() {
+  const k = grande(d.y) / .61 * GRANDE_CANE;
+  ombra(d.x, d.y - 1, 150 * k, .38);
+  if (d.v === 0) {                                    // da fermo respira: il corpo si alza appena, le zampe no
+    const im = img.caneFermo, w = im.width * k * .6684 * @@SCALA@@, h = im.height * k * .6684 * @@SCALA@@, su = calmo ? 0 : (1 - Math.cos(d.fermo * 3.2)) * h * .009;
+    c.save(); c.translate(d.x, d.y); if (d.verso > 0) c.scale(-1, 1);
+    const q = .62;
+    c.drawImage(im, 0, 0, im.width, im.height * q, -w * @@CENTRO@@, -h - su, w, h * q + su + .5);
+    c.drawImage(im, 0, im.height * q, im.width, im.height * (1 - q), -w * @@CENTRO@@, -h * (1 - q), w, h * (1 - q));
+    c.restore(); return;
+  }
+  const n = Math.floor(d.corsa / (CICLO_CANE * k / 4)) % 4;
+  c.drawImage(img.cane, n * 384, (d.verso > 0 ? 1 : 0) * 384, 384, 384, d.x - 192 * k, d.y - 368 * k, 384 * k, 384 * k);
+}
+let prima = 0;
+function giro(ora) {
+  let t = Math.min(.05, (ora - prima) / 1000 || 0); prima = ora;
+  while (S.gioca && t > 0) { passo(Math.min(t, 1 / 120)); t -= 1 / 120; }
+  // l'inquadratura precede il giocatore e, dopo un tiro, si sposta verso il pallone senza perdere il giocatore
+  const via = Math.abs(p.x - g.x) > 140 && (Math.abs(p.vx) > 40 || p.stato !== 'gioco') ? (p.x - g.x) * .6 : g.dx * largo * .12, max = largo * .36;
+  const meta = Math.max(0, Math.min(LUNGO - largo, g.x + Math.max(-max, Math.min(max, via)) - largo / 2));
+  S.cam += (meta - S.cam) * (S.pronto ? .09 : 1); S.pronto = true;
+  S.cam = Math.max(0, Math.min(LUNGO - largo, Math.max(g.x - largo + 75, Math.min(g.x - 75, S.cam))));   // il giocatore resta sempre dentro
+  disegna(); requestAnimationFrame(giro);
+}
+const carica = u => new Promise((si, no) => { const i = new Image(); i.onload = () => si(i); i.onerror = no; i.src = u; });
+function comincia() {
+  S.gioca = true; $('copertina').classList.add('via'); $('campo').inert = $('tocco').inert = false; $('tela').focus({preventScroll: true});
+}
+$('gioca').addEventListener('click', comincia);
+const avvia = d => {
+  if (d && d.gioca) comincia(); else $('gioca').focus({preventScroll: true});
+  if (d && d.gol > 0) { S.gol = d.gol; $('punti').textContent = S.gol; }
+  Promise.all(Object.entries(FILE).map(async ([n, u]) => { img[n] = await carica(u); })).then(() => {
+    const vista = new ResizeObserver(misura); vista.observe($('campo')); misura(); requestAnimationFrame(giro);
+  }).catch(() => { $('urlo').style.fontSize = '32px'; $('urlo').textContent = 'Immagini non caricate: ricarica la pagina'; $('urlo').classList.add('su'); $('copertina').classList.add('via'); });
+};
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({gol: S.gol, gioca: S.gioca}));
+if (hot && hot.ready) hot.ready(avvia); else avvia(hot && hot.data);
+}
+</script></body></html>
