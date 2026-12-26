@@ -22,7 +22,7 @@ def apri(nome, modo="RGBA"):
 
 
 h = (QUI / "modello.html").read_text(encoding="utf-8")
-for n in ("lontano", "medio", "vicino", "corsa", "fermo", "cane", "caneFermo", "drago"):
+for n in ("lontano", "medio", "vicino", "corsa", "fermo", "cane", "caneFermo", "drago", "tiro", "esulta"):
     i = apri(n)
     if n == "fermo":
         i = i.crop(i.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())

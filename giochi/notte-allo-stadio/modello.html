@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it"><head><meta charset="utf-8">
 <title>Notte allo stadio</title>
-<meta name="claude:search" content="Si apre con una copertina illustrata e il pulsante Gioca. Gioco di calcio 2D a scorrimento laterale in uno stadio notturno. Si muove un calciatore numero 10 in quattro direzioni, si porta avanti il pallone e si tira in porta tenendo premuto per caricare. Un cane marrone segue il giocatore e insegue il pallone. Un drago rosso vola sopra lo stadio e scende in picchiata a ogni gol. Stile cartoon, spalti colorati, riflettori, contatore dei gol. Soccer game, side scroller, football, dragon.">
+<meta name="claude:search" content="Si apre con una copertina illustrata e il pulsante Gioca. Gioco di calcio 2D a scorrimento laterale in uno stadio notturno. Si muove un calciatore numero 10 in quattro direzioni, si porta avanti il pallone e si tira in porta tenendo premuto per caricare. Dopo un gol il calciatore esulta saltando. Un cane marrone segue il giocatore e insegue il pallone. Un drago rosso vola sopra lo stadio e scende in picchiata a ogni gol. Stile cartoon, spalti colorati, riflettori, contatore dei gol. Soccer game, side scroller, football, dragon.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&display=swap">
 <style>
@@ -49,7 +49,7 @@ header p{margin:3px 0 0;font-size:17px;color:#d5d9ff}
 <div id="tocco" inert><div id="leva"><i id="pomo"></i></div><button id="tira" type="button">Tira</button></div>
 <script>
 {
-// Immagini create da GPverse Graphics Service: giocatore e stadio V.0.6.8, cane V.0.7.3, drago V.0.8.1, copertina V.0.10.1
+// Immagini create da GPverse Graphics Service: giocatore e stadio V.0.6.8, tiro ed esultanza V.0.11.0, cane V.0.7.3, drago V.0.8.1, copertina V.0.10.1
 const FILE = {
   lontano: "@@lontano@@",
   medio: "@@medio@@",
@@ -58,7 +58,9 @@ const FILE = {
   fermo: "@@fermo@@",
   cane: "@@cane@@",
   caneFermo: "@@caneFermo@@",
-  drago: "@@drago@@"
+  drago: "@@drago@@",
+  tiro: "@@tiro@@",
+  esulta: "@@esulta@@"
 };
 const $ = id => document.getElementById(id);
 const tela = $('tela'), c = tela.getContext('2d');
@@ -68,7 +70,7 @@ const calmo = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const ALTO = 660, LUNGO = 3400, SU = 462, GIU = 640, VEL = 330, PASSO = 40;
 const PORTA = {x: LUNGO - 330, su: 485, giu: 605, alta: 215, fonda: 105};
 const RIGHE = {giu: 0, sinistra: 1, destra: 2, su: 3};
-const g = {x: LUNGO / 2 - 90, y: 560, dx: 1, dy: 0, verso: 'destra', corsa: 0, fermo: 1};
+const g = {x: LUNGO / 2 - 90, y: 560, dx: 1, dy: 0, verso: 'destra', corsa: 0, fermo: 1, lato: 1, calcio: -1, forza: -1, festa: 0};
 const p = {x: LUNGO / 2 + 40, y: 566, z: 0, vx: 0, vy: 0, vz: 0, r: 15, stato: 'gioco', attesa: 0};
 const S = {gioca: false, gol: 0, cam: 0, carica: -1, flash: 0, g, p};
 // il cane: insegue il pallone quando è libero, altrimenti segue il giocatore
@@ -111,7 +113,14 @@ $('tira').addEventListener('pointercancel', () => { S.carica = -1; });
 const vicino = () => p.stato === 'gioco' && p.z < 60 && Math.hypot(p.x - g.x, (p.y - g.y) * 1.5) < 95;
 function tira() {
   const f = S.carica; S.carica = -1;
-  if (f < 0 || !vicino()) return;
+  if (f < 0 || g.calcio >= 0) return;
+  g.calcio = 0; g.forza = vicino() ? f : -1; g.vx = g.fermo < .02 ? g.mx * VEL : 0; g.vy = g.fermo < .02 ? g.my * VEL * .62 : 0;
+}
+// il pallone parte quando il piede lo raggiunge, un attimo dopo il comando
+const IMPATTO = .07, FINE_CALCIO = .42;
+function colpisci() {
+  const f = g.forza; g.forza = -1;
+  if (f < 0 || p.stato !== 'gioco') return;
   const v = 560 + 760 * f;
   p.vx = g.dx * v; p.vy = g.dy * v * .5; p.vz = 100 + 560 * f; p.z = Math.max(p.z, 1);
   // tiro dritto: una piccola correzione verso lo specchio della porta
@@ -175,13 +184,24 @@ function passo(t) {
   muoviCane(t); muoviDrago(t);
   // giocatore
   let mx = (giu.has('d') - giu.has('s')) || leva.x, my = (giu.has('b') - giu.has('n')) || leva.y;
+  if (g.calcio >= 0) {                               // durante il calcio lo slancio si spegne e i comandi aspettano
+    const prima = g.calcio; g.calcio += t;
+    if (prima < IMPATTO && g.calcio >= IMPATTO) colpisci();
+    const a = Math.exp(-6 * t); g.vx *= a; g.vy *= a;
+    g.y = Math.min(GIU, Math.max(SU, g.y + g.vy * t)); g.x = Math.min(lineaPorta(g.y, 1) - 50, Math.max(lineaPorta(g.y, -1) + 50, g.x + g.vx * t));
+    if (g.calcio >= FINE_CALCIO) g.calcio = -1;
+    mx = my = 0;
+  }
   const m = Math.hypot(mx, my), corre = m > .15;
+  g.mx = corre ? mx / Math.max(1, m) : 0; g.my = corre ? my / Math.max(1, m) : 0;
+  g.festa = p.stato === 'rete' && !corre && g.calcio < 0 ? g.festa + t : 0;
   if (corre) {
     if (m > 1) { mx /= m; my /= m; }
     // direzione del tiro: otto direzioni nette, anche con la leva
     const a = Math.round(Math.atan2(my, mx) / (Math.PI / 4)) * Math.PI / 4;
     g.dx = Math.round(Math.cos(a) * 100) / 100; g.dy = Math.round(Math.sin(a) * 100) / 100;
     g.verso = Math.abs(mx) >= Math.abs(my) * .7 ? (mx > 0 ? 'destra' : 'sinistra') : (my > 0 ? 'giu' : 'su');
+    if (g.verso === 'destra' || g.verso === 'sinistra') g.lato = g.verso === 'destra' ? 1 : -1;
     const x0 = g.x, y0 = g.y;
     g.x += mx * VEL * t; g.y += my * VEL * .62 * t;
     g.y = Math.min(GIU, Math.max(SU, g.y));
@@ -268,7 +288,17 @@ function porta(l, davanti) {
 const grande = y => .56 + (y - SU) / (GIU - SU) * .1;     // più vicino, un po' più grande
 function giocatore() {
   const k = grande(g.y), corre = g.fermo < .02;
+  if (g.festa > 0) {                                  // esulta: si raccoglie, salta a braccia alzate, ricade
+    const f = calmo ? 0 : g.festa % .62, su = Math.max(0, Math.sin((f - .16) / .46 * Math.PI)) * 74 * k, m = 384 * k * 1.11;
+    ombra(g.x, g.y - 1, (92 - su * .25) * k, .38 - su * .0016);
+    c.drawImage(img.esulta, (calmo || f > .16 ? 1 : 0) * 384, 0, 384, 384, g.x - m / 2, g.y - m * 368 / 384 - su, m, m); return;
+  }
   ombra(g.x, g.y - 1, 92 * k, .38);
+  const carica = S.carica >= 0 && !corre && vicino();
+  if (g.calcio >= 0 || carica) {                      // caricamento, discesa, impatto, accompagnamento
+    const n = g.calcio < 0 ? 0 : g.calcio < IMPATTO ? 1 : g.calcio < .14 ? 2 : 3;
+    c.drawImage(img.tiro, n * 512, (g.lato > 0 ? 1 : 0) * 384, 512, 384, g.x - 256 * k, g.y - 368 * k, 512 * k, 384 * k); return;
+  }
   if (!corre && (g.fermo > .45 || g.verso === 'giu')) {    // da fermo si gira verso di noi
     const h = 341 * k, w = h * img.fermo.width / img.fermo.height;
     c.drawImage(img.fermo, g.x - w / 2, g.y - h, w, h); return;
