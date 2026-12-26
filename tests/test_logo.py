@@ -91,6 +91,23 @@ def test_un_colore_solo():
     assert np.asarray(L.monocromo(nero, "#000000"))[..., 3].max() > 200          # un simbolo tutto nero non sparisce
 
 
+def test_simbolo_scuro_a_un_colore():
+    im = Image.new("RGBA", (500, 500)); d = ImageDraw.Draw(im)
+    d.ellipse((10, 10, 490, 490), fill=(10, 20, 120, 255)); d.ellipse((60, 40, 440, 200), fill=(20, 60, 150, 255)); d.ellipse((150, 150, 350, 350), fill=(250, 210, 20, 255))
+    nero, bianco = (np.asarray(L.monocromo(im, c))[..., 3] for c in ("#111016", "#ffffff"))
+    assert nero[420, 250] > 240 and nero[100, 250] > 240 and nero[250, 250] < 15        # criniera stampata, muso vuoto
+    assert bianco[250, 250] > 240 and bianco[420, 250] < 15 and bianco[250, 13] > 200   # muso pieno e bordo della sagoma
+    for m in (nero, bianco):
+        assert ((m > 25) & (m < 230)).mean() < .03                                      # niente grigi
+
+
+@pytest.mark.parametrize("simbolo,vince", [("testa di leone dorata", True), ("testa di leone", False)])
+def test_colore_descritto_vince_sulla_palette(tmp_path, quota, simbolo, vince):
+    f = Fornitore(); f.testo = lambda *a, **k: "a golden lion head" if vince else "a lion head"
+    r = L.generate_logo(RichiestaLogo(nome="Leoni", simbolo=simbolo, palette=["#1d4ed8", "#ffc93c"], seed=1), fornitore=f, cartella=tmp_path)
+    assert ("#1d4ed8" in f.prompt[0].lower()) is not vince and r.metadati["colori"]["primo"] == "#1d4ed8"
+
+
 def test_scritta_leggibile_sullo_scuro():
     C = L.Colori("#5a3010", "#d11e08", "#231714")
     t = L.disponi_logo("scritta", None, "Studio", None, "moderno", "piatto", C, su="#15141c")

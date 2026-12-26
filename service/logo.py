@@ -10,6 +10,7 @@ import colorsys
 import io
 import json
 import random
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,9 +29,12 @@ from .models import FileAsset, RichiestaLogo, RisultatoLogo
 from .prompts import CHIAVI, SISTEMA_TRADUZIONE_OGGETTO, chiave_oggetto, prompt_simbolo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 from .scritte import Scritta, dividi, scegli_carattere, scritta
-from .tema import colori_nominati, contrasto, leggibile, mescola, rgb, testo_su
+from .tema import colori_nominati, contrasto, leggibile, luminanza, mescola, rgb, testo_su
 
 LATO_SIMBOLO = 1024
+# un colore scritto nella descrizione del simbolo vince sulla palette: "leone dorato" non deve diventare blu
+COLORI_PROPRI = re.compile(r"\b(?:ross[oaie]|blu|azzurr[oaie]|celest[ei]|verd[ei]|giall[oaie]|arancion[ei]|viola|rosa|ner[oaie]|bianc(?:o|a|hi|he)|grig(?:io|ia|i|ie)|marron[ei]|dorat[oaie]|d'oro|argentat[oaie]|d'argento|bronz\w+|"
+                           r"red|blue|green|yellow|orange|purple|pink|black|white|gr[ae]y|brown|gold(?:en)?|silver|bronze)\b")
 LARGO = 2048                # lato lungo dei PNG finali
 FORMA = {
     "scudo": "M500 20C640 90 800 110 940 100C960 480 930 860 500 1120C70 860 40 480 60 100C200 110 360 90 500 20Z",
@@ -117,18 +121,42 @@ def _dilata(m: np.ndarray, r: float) -> np.ndarray:
 
 
 def monocromo(im: Image.Image, colore: str) -> Image.Image:
-    """Un solo colore, da stampa o timbro: le zone restano piene, contorni e ombre scure diventano vuoti."""
+    """Un solo colore, da stampa o timbro: ogni punto è pieno o vuoto, mai grigio.
+
+    Di solito restano piene le zone colorate e diventano vuoti contorni e ombre. Se però una parte grande del simbolo è scura
+    (una criniera blu notte), sparirebbe: allora in nero si stampano le parti scure, in bianco quelle chiare più il bordo della sagoma."""
     a = np.asarray(im.convert("RGBA")).astype(np.float32); al = a[..., 3]
-    y = a[..., :3] @ [.299, .587, .114]
+    y = np.asarray(Image.fromarray((a[..., :3] @ [.299, .587, .114]).astype(np.uint8)).filter(ImageFilter.GaussianBlur(max(im.size) / 900))).astype(np.float32)
     v = y[al > 200]
     if not len(v):
         return im
-    soglia = max(28.0, float(np.percentile(v, 50)) * .55)
-    t = np.clip((y - soglia + 10) / 20, 0, 1)
-    if (t[al > 200]).mean() < .35:                    # simbolo tutto scuro: meglio la sagoma piena
-        t = np.ones_like(t)
+    taglio = _separa(v)
+    scure = float((v < taglio).mean())
+    if float(np.percentile(v, 95) - np.percentile(v, 5)) < 40:                       # tutto dello stesso tono: sagoma piena
+        t = np.ones_like(y)
+    elif scure > .40 and float(np.median(v[v < taglio])) < 80:
+        if luminanza(colore) < .2:
+            t = np.clip((taglio - y + 6) / 12, 0, 1)
+        else:
+            dentro = ~_dilata(np.pad(al < 128, 1, constant_values=True), max(im.size) * .016)[1:-1, 1:-1]
+            bordo = np.asarray(Image.fromarray((dentro * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1))) / 255
+            t = np.maximum(np.clip((y - taglio + 6) / 12, 0, 1), 1 - bordo)
+    else:
+        soglia = max(28.0, float(np.percentile(v, 50)) * .55)
+        t = np.clip((y - soglia + 6) / 12, 0, 1)
+        if (t[al > 200]).mean() < .35:
+            t = np.ones_like(t)
     out = np.zeros_like(a); out[..., :3] = rgb(colore); out[..., 3] = al * t
     return Image.fromarray(out.astype(np.uint8))
+
+
+def _separa(v: np.ndarray) -> float:
+    """Luminosità che divide meglio le parti scure dalle chiare (metodo di Otsu)."""
+    h = np.bincount(v.astype(int), minlength=256).astype(float); n = np.cumsum(h); m = np.cumsum(h * np.arange(256))
+    tra = (m[-1] * n / n[-1] - m) ** 2 / np.maximum(n * (n[-1] - n), 1)
+    k = np.flatnonzero(tra >= tra.max() * .93)                                       # fra i tagli quasi equivalenti, quello dove cadono meno punti: niente sfumature a metà
+    vicini = np.convolve(h, np.ones(15), "same")[k]
+    return float(k[vicini <= vicini.min() * 1.02].mean()) + .5
 
 
 # ---- scritta ----------------------------------------------------------------------------------
@@ -349,7 +377,10 @@ def generate_logo(req: RichiestaLogo, fornitore=None, cartella: Path | None = No
         descr_en = _traduci(fornitore, req.simbolo, log)
         stile_ref = _carica_immagine(req.riferimento_stile) if req.riferimento_stile else None
         chiave = chiave_oggetto(req.simbolo, descr_en); colore = CHIAVI[chiave][1]
-        p = prompt_simbolo(descr_en, req.stile, req.palette, chiave, stile_ref is not None)
+        propri = bool(COLORI_PROPRI.search(f"{req.simbolo} {descr_en}".lower()))
+        if propri and req.palette:
+            log.append("il simbolo tiene i colori scritti nella sua descrizione; la palette vale per scritta e stemma")
+        p = prompt_simbolo(descr_en, req.stile, None if propri else req.palette, chiave, stile_ref is not None)
         grezzi = out / "grezzi"; grezzi.mkdir(exist_ok=True)
 
         def disegna(s, nome):

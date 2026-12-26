@@ -2,6 +2,11 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.9.1 — 2026-12-26
+Correzioni dopo la prima prova vera ("Leoni FC", 104 neuroni, riuscita al primo colpo).
+- versioni bianca e nera: ogni punto è pieno o vuoto; le grandi parti scure del simbolo non sbiadiscono più
+- un colore scritto nella descrizione del simbolo ("leone dorato") vince sulla palette, che resta per scritta e stemma
+
 ## V.0.9.0 — 2026-12-26
 Loghi. Il simbolo generato è da provare con il modello vero.
 - `generate_logo`: simbolo del modello (o immagine già pronta, zero neuroni) + nome e motto in vettoriale
