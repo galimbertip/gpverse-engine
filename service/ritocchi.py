@@ -122,6 +122,46 @@ def _barba(f: Image.Image) -> float:
     return float(((z[..., :3] @ [0.299, 0.587, 0.114])[m] < 70).mean()) if m.any() else 0.0
 
 
+def _mento_scoperto(f: Image.Image) -> float | None:
+    """Quanta pelle si vede sul mento, di fronte: quasi niente con la barba. La testa si cerca sopra il busto, così vale anche a braccia alzate."""
+    f = ritaglia(f); a = np.array(f.getchannel("A")) > 128; H = len(a)
+    xs = np.nonzero(a[int(H * .45):int(H * .58)])[1]
+    if not len(xs):
+        return None
+
+    def cima(x, l):
+        ys = np.flatnonzero(a[:, max(0, int(x - l)):int(x + l) + 1].mean(1) > .5)
+        return int(ys[0]) if len(ys) else None
+    x = int(np.median(xs)); y = cima(x, max(1, H * .015))
+    if y is None:
+        return None
+    tratti, h = [], H - y
+    for q in range(y + int(h * .03), y + int(h * .09)):          # larghezza e centro della testa
+        if a[q, x]:
+            s, d = np.flatnonzero(~a[q, :x]), np.flatnonzero(~a[q, x:])
+            s, d = (s[-1] + 1 if len(s) else 0), (x + d[0] if len(d) else a.shape[1])
+            tratti.append((d - s, (s + d) / 2))
+    if not tratti:
+        return None
+    w, cx = np.median(np.array(tratti), axis=0); y = cima(cx, w * .1)
+    if y is None or w < 12:
+        return None
+    r, g, b = np.moveaxis(np.array(f)[..., :3].astype(int), -1, 0)
+    pelle = (r > g + 18) & (g > b + 8) & (r > 110) & a
+    z = lambda k: pelle[int(y + w * k):int(y + w * (k + .08)) + 1, max(0, int(cx - w * .32)):int(cx + w * .32)]
+    if not z(.72).size or z(.72).mean() < .5:                    # il viso non è dove dovrebbe: meglio non giudicare
+        return None
+    return float(min(z(k).mean() if z(k).size else 0 for k in (.96, 1.04, 1.12, 1.20)))
+
+
+def barba_mancante(frames: list[Image.Image], rif: Image.Image) -> list[int]:
+    """Di fronte: il riferimento ha la barba e il fotogramma no."""
+    vero = _mento_scoperto(rif)
+    if vero is None or vero > .12:
+        return []
+    return [i for i, m in enumerate(map(_mento_scoperto, frames)) if m is not None and m > .32]
+
+
 def altra_persona(nuovo: Image.Image, altri: list[Image.Image]) -> bool:
     """Un fotogramma rifatto che ha perso (o preso) barba e capigliatura rispetto a quelli buoni della riga."""
     if not altri:
@@ -236,6 +276,25 @@ def separa_numero(descr_en: str) -> tuple[str, str | None, tuple[int, int, int] 
 _POSTI = {"fronte": (1.0, 0.0, 0.085, 0.150), "retro": (1.0, 0.0, 0.150, 0.190),
           "fronte_sinistra": (0.72, -0.045, 0.085, 0.150), "fronte_destra": (0.72, 0.045, 0.085, 0.150),
           "retro_sinistra": (0.72, 0.035, 0.150, 0.190), "retro_destra": (0.72, -0.035, 0.150, 0.190)}
+
+
+def cancella_numero(f: Image.Image, numero: str, vista: str = "fronte") -> Image.Image:
+    """Toglie il numero stampato da stampa_numero, continuando la stoffa (anche a strisce) che c'è sopra e sotto."""
+    a = np.array(f).astype(float); m = a[..., 3] > 100
+    if vista not in _POSTI or m.sum() < 50:
+        return f
+    largo, dx, alto, centro = _POSTI[vista]
+    y, x = _collo(m); corpo = len(a) - y
+    h, cy, cx = alto * corpo * 1.16, y + centro * corpo, x + dx * corpo
+    l = h * largo * (.34 * len(numero) + .1)
+    y0, y1, x0, x1 = int(cy - h / 2), int(cy + h / 2) + 1, max(0, int(cx - l)), min(a.shape[1], int(cx + l) + 1)
+    if y0 < 1 or y1 >= len(a) or x1 - x0 < 3:
+        return f
+    t = ((np.arange(y0, y1) - y0 + 1) / (y1 - y0 + 1))[:, None, None]
+    nuovo = a[y0 - 1, x0:x1][None] * (1 - t) + a[y1, x0:x1][None] * t
+    dentro = (a[y0:y1, x0:x1, 3] > 200)[..., None]
+    a[y0:y1, x0:x1, :3] = np.where(dentro, nuovo[..., :3], a[y0:y1, x0:x1, :3])
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def _collo(a: np.ndarray) -> tuple[int, int]:

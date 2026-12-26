@@ -27,9 +27,9 @@ from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi
 from .pose import fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
-from .ritocchi import altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
+from .ritocchi import barba_mancante, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
-from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, vista_per, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -135,7 +135,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
 
     # nelle pose composte il numero di maglia lo disegna il servizio; nelle altre (esultanza, salto…) le braccia coprono il busto e resta al modello
     descr_completa, numero, colore_numero = descr_en, None, None
-    if req.animazione in ("fermo", "camminata", "corsa", "tiro"):
+    if req.animazione in ("fermo", "camminata", "corsa", "tiro") or req.solo_vista == "lato":
         descr_en, numero, colore_numero = separa_numero(descr_en)
     liscia = maglia_liscia if numero else (lambda p: p)
 
@@ -166,10 +166,13 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
     # 3. righe di pose
     righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
     rifacimenti = {"n": 0}
-    refs_modello = [_su_fondo(rif_rgba, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
+    # il numero di un personaggio già pronto si nasconde al modello: lo ricopierebbe di lato, e nella vista specchiata si leggerebbe al contrario
+    rif_modello = cancella_numero(rif_rgba, numero) if numero and gia_pronto is not None else rif_rgba
+    refs_modello = [_su_fondo(rif_modello, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
     for nome, testo_vista, specchio in viste:
         if specchio:
             continue
+        testo_vista = vista_per(testo_vista, req.animazione)
         frames = []
         chiamate = math.ceil(req.fotogrammi / FOTO_PER_CHIAMATA)
         resto = req.fotogrammi
@@ -218,6 +221,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba))
             if guidata:
                 strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f)} | set(fotogrammi_uguali(fr, req.animazione, nome)) | set(colori_estranei(fr))
+                if nome == "fronte" and not ricavabile:
+                    strani |= set(barba_mancante(fr, rif_rgba))
             return sorted(strani)
 
         def rifai(prompt, w, s, refs, nome_file):

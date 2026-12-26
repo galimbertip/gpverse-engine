@@ -109,3 +109,58 @@ def test_app_node(servizio, tmp_path):
 def test_nessuna_chiave_nei_file_da_copiare():
     for f in ("client/gpverse_app.py", "client/gpverse_app.mjs", "COLLEGARE_LE_APP.md"):
         assert not re.search(r"(?i)chiave['\"]?\s*[:=]\s*['\"][A-Za-z0-9_\-]{16,}", (RADICE / f).read_text(encoding="utf-8"))
+
+
+# ---- difetti della prima prova vera
+def calciatore(barba=True, braccia_su=False, numero=False):
+    from PIL import Image, ImageDraw
+    from service.ritocchi import stampa_numero
+    im = Image.new("RGBA", (300, 480), (0, 0, 0, 0)); d = ImageDraw.Draw(im); pelle, scuro = (222, 160, 100, 255), (20, 18, 18, 255)
+    for s in (-1, 1):
+        d.line([(150 + s * 40, 175), (150 + s * 95, 60 if braccia_su else 290)], fill=pelle, width=18); d.rectangle((150 + s * 22 - 12, 300, 150 + s * 22 + 12, 470), fill=(240, 240, 240, 255))
+    d.rectangle((140, 120, 160, 160), fill=pelle)
+    for x in range(105, 195, 10):
+        d.rectangle((x, 155, x + 9, 300), fill=scuro if x % 20 == 5 else (250, 250, 250, 255))
+    d.ellipse((115, 60, 185, 125), fill=scuro); d.ellipse((124, 74, 176, 142), fill=pelle)
+    if barba:
+        d.chord((122, 90, 178, 146), 15, 165, fill=scuro)
+    im = im.crop(im.getbbox())
+    return stampa_numero(im, "10", "fronte") if numero else im
+
+
+def test_barba_mancante_anche_a_braccia_alzate():
+    from service.ritocchi import barba_mancante
+    fr = [calciatore(b, s) for s in (False, True) for b in (True, False)]
+    assert barba_mancante(fr, calciatore()) == [1, 3]
+    assert barba_mancante(fr, calciatore(False)) == [], "un personaggio senza barba non ne perde una"
+
+
+def test_il_numero_si_cancella_dal_riferimento():
+    from service.ritocchi import cancella_numero
+    pulito, con = np.array(calciatore()).astype(int), calciatore(numero=True)
+    prima = np.abs(np.array(con).astype(int) - pulito).sum(-1); dopo = np.abs(np.array(cancella_numero(con, "10")).astype(int) - pulito).sum(-1)
+    assert (prima > 60).sum() > 300 and (dopo > 60).sum() < (prima > 60).sum() * .08
+
+
+def test_il_tiro_non_chiede_di_camminare_ne_il_pallone(tmp_path, monkeypatch):
+    import service.character as ch
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000))
+    visti = []
+
+    class F(CopiaPose):
+        def genera(self, prompt, w, h, seed, riferimenti=None):
+            visti.append(np.array(riferimenti[0]).astype(int)); return super().genera(prompt, w, h, seed, riferimenti)
+    rif = tmp_path / "rif.png"; calciatore(numero=True).save(rif); f = F()
+    generate_character(RichiestaPersonaggio(descrizione="calciatore numero 10", animazione="tiro", solo_vista="lato", personaggio=str(rif), cella=96, seed=1), fornitore=f, cartella=tmp_path)
+    for p, _ in f.chiamate:
+        assert "walking" not in p and "soccer ball" not in p and "no ball" in p
+    from service.ritocchi import _collo
+    im = np.array(calciatore()); y, x = _collo(im[..., 3] > 100); v = visti[0]; ys, xs = np.nonzero(np.abs(v - (0, 255, 0)).sum(-1) > 100); k = (ys.max() - ys.min() + 1) / len(im)
+    cy, cx = int(ys.min() + (y + .15 * (len(im) - y)) * k), int((xs.min() + xs.max()) / 2); z = v[cy - 14:cy + 14, cx - 25:cx + 25]
+    assert np.abs(np.diff(z, axis=0)).mean() < 6 < np.abs(np.diff(z, axis=1)).mean(), "dove c'era il numero restano solo le strisce verticali"
+
+
+def test_ogni_momento_descritto():
+    from service.prompts import _F, _L, momento, prompt_fotogramma, vista_per
+    assert len({momento("tiro", i, 4) for i in range(4)}) == 4 and momento("corsa", 0, 4) == "" and "walking" in vista_per(_L, "corsa") and "walking" not in vista_per(_F, "esultanza")
+    assert "straight in front" in prompt_fotogramma("player", "cartoon", None, _L, "tiro", 3, 4, manichino=True)

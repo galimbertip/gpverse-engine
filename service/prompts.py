@@ -15,6 +15,28 @@ STILI = {
 }
 STILE_PREDEFINITO = "cartoon"
 
+# le azioni con sagoma guida, momento per momento: serve soprattutto quando si rifà un solo fotogramma
+MOMENTI = {
+    "tiro": ["wind-up: standing on one leg, the other leg swung far back with the knee bent", "downswing: standing on one leg, the other knee passing beside it with the foot still behind",
+             "standing on one leg, the other leg almost straight and low in front", "follow-through: standing on one leg, the other leg raised high and straight in front"],
+    "esultanza": ["crouching with both knees bent, arms low and open", "standing up on the toes, both arms raised high and wide",
+                  "both arms raised high and wide, one knee lifted", "both feet down, both arms raised high and wide"],
+}
+
+
+def momento(animazione: str, indice: int, totale: int) -> str:
+    m = MOMENTI.get(animazione)
+    return m[round(indice / max(1, totale - 1) * (len(m) - 1))] if m else ""
+
+
+def vista_per(testo: str, animazione: str) -> str:
+    """I testi delle viste dicono "walking": giusto per il passo, ma un personaggio che calcia o esulta finirebbe per camminare."""
+    if animazione in ("camminata", "corsa", "fermo"):
+        return testo
+    return testo.replace("walking diagonally toward", "facing diagonally toward").replace("walking straight away from", "facing straight away from").replace("walking straight toward", "facing straight toward").replace("walking toward", "facing toward")
+
+
+
 # viste: (nome, testo per il modello, specchiata_di)
 # viste: (nome, testo per il modello, specchiata_di). Testi rigidi: il modello tende a girare il personaggio di tre quarti.
 _F = "front view: walking straight toward the viewer, chest and face squarely facing the camera, both shoulders equally visible, symmetrical, not turned sideways"
@@ -49,7 +71,7 @@ ANIMAZIONI = {
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
     "attacco": ("attack animation", "wind-up, strike, follow-through, recovery"),
-    "tiro": ("kicking a soccer ball animation", "wind-up with the kicking leg swung far back and the knee bent, the kicking leg swinging down beside the planted leg, impact with the kicking leg straight in front, follow-through with the kicking leg high in front; no ball is drawn"),
+    "tiro": ("powerful forward leg-swing animation", "wind-up with the kicking leg swung far back and the knee bent, the kicking leg swinging down beside the planted leg, impact with the kicking leg straight in front, follow-through with the kicking leg high in front; the space around the feet is empty: no ball, no object, no motion lines"),
     "esultanza": ("celebration animation", "crouching before the jump, taking off with both arms raised, at the top of the jump with bent knees and both arms raised high and wide, landing with both arms still raised; big happy smile"),
 }
 
@@ -183,7 +205,8 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
          "Do not copy its look: no gray skin, no joints, no blank face; the figure is the character of image 0, fully dressed. " + DUE_E_DUE) if manichino else "",
         numero_dietro(descr_en) if di_spalle else "",
         VESTITI_SENZA_MARCHI + ".", COLORI_COME_RIF,
-        f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi}).",
+        (f"Show one full-body pose: {momento(animazione, indice, totale)}. The space around the feet is empty: no ball, no object, no motion lines." if manichino and momento(animazione, indice, totale)
+         else f"Show one full-body pose: frame {indice + 1} of {totale} of a {nome} ({fasi})."),
         stile_testo(stile) + ".", palette_testo(palette), sfondo(chiave) + ".",
     ] if x)
 

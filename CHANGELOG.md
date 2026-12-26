@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.11.1 — 2026-12-26
+Corretti i difetti della prima prova vera di tiro ed esultanza.
+- tiro: il modello non deve disegnare il pallone né linee di movimento
+- numero di maglia nascosto al modello quando il personaggio è già pronto: di lato non compare, quindi non si specchia
+- `barba_mancante`: di fronte, anche con le braccia alzate
+- viste e rifacimenti: ogni momento dell'azione è descritto, non si chiede più di camminare
+
 ## V.0.11.0 — 2026-12-26
 - `tiro` ed `esultanza` hanno sagome guida; il JSON dice in `animazione.salto` di quanto sollevare ogni fotogramma
 - `generate_character`: `personaggio` (riferimento già pronto) e `solo_vista` (`lato` · `fronte`)
