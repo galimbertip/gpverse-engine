@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.12.0 — 2026-12-27
+Dalla prova dei ritratti per Novanta: con le illustrazioni il riassunto della descrizione perdeva le età.
+- `generate_portraits`: la stessa persona inventata a una o più età, quattro riquadri in una sola immagine
+- caratteristiche da elenchi chiusi, nessuna traduzione; ogni età è descritta da pelle, proporzioni e capelli
+- ritaglio con la testa sempre alla stessa misura, punto delle spalle per la maglia, PNG e WebP
+- controlli: viso mancante, stessa età ripetuta, anziano con i capelli scuri; al massimo un rifacimento, che si può vietare
+
 ## V.0.11.4 — 2026-12-26
 - icone nuove, nate collegando FestaLive: `vinile`, `microfono`
 

@@ -27,7 +27,7 @@ segnala quota finita o piano a pagamento, si ferma con un messaggio (per la quot
 ```json
 { "mcpServers": { "gpverse-graphics": { "command": "python", "args": ["-m", "mcp_server.server"], "cwd": "/percorso/gpverse-engine" } } }
 ```
-Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_logo`, `generate_illustration`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
+Tool: `generate_character`, `generate_background`, `generate_object`, `generate_creature`, `generate_logo`, `generate_illustration`, `generate_portraits`, `generate_ui_kit`, `generate_icon`, `quota_status`, `service_info`. Server remoto: `python -m mcp_server.server --http --porta 8765` (endpoint `/mcp`).
 
 **Collegare un progetto al servizio online** (Claude Code):
 1. una volta sola: `python3 client/salva_chiave.py` chiede la chiave senza mostrarla e la salva in `~/.config/gpverse/chiave` (permessi 600);
@@ -91,6 +91,20 @@ Illustrazione completa: copertina, schermata di apertura, scena di una storia. I
 | `carattere`, `effetto`, `stile`, `palette`, `seed`, `riferimento_stile` | come per i loghi |
 
 `python -m service.cli illustrazione "un calciatore esulta sotto la curva di notte" --titolo "Notte allo stadio"`
+
+### generate_portraits
+La stessa persona inventata a una o più età: foto profilo per giochi e app. Una tavola per persona, circa 105 neuroni, il doppio se va rifatta.
+
+| Parametro | Valori |
+|---|---|
+| `sesso` | `uomo` · `donna` |
+| `eta` | da una a quattro, crescenti; di partenza 8, 18, 42, 72 |
+| `carnagione`, `capelli`, `taglio`, `occhi`, `viso`, `naso`, `segni` | elenchi chiusi, vedi `/docs`: niente testo libero, quindi niente traduzioni |
+| `stile` | `fotografico` · `semirealistico` · `cartoon` |
+| `lato` | da 64 a 512 pixel |
+| `rifai` | `false`: mai più di un disegno |
+
+Nel JSON `spalle` dice da che altezza disegnare sopra una maglia.
 
 ### generate_logo
 Logo completo: PNG e SVG, versioni bianca e nera, icona per app. Il nome è composto con caratteri veri, mai disegnato dal modello.

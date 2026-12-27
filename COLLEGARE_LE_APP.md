@@ -39,6 +39,7 @@ chiunque potrebbe leggerla. Una pagina web chiede al proprio server, e il server
 | Una singola icona di menu | `icon` | 0 |
 | Icona dell'app e logo di sola scritta | `logo` senza `simbolo` | 0 |
 | Icona dell'app e logo con un disegno | `logo` con `simbolo` | circa 105 |
+| Foto profilo: la stessa persona a quattro età | `portraits` | circa 105 a persona |
 | Copertina, schermata di apertura | `illustration` | circa 110 |
 | Oggetto, sfondo, animale, personaggio | `object`, `background`, `creature`, `character` | vedi `/v1/stima_...` e `/v1/quota` |
 

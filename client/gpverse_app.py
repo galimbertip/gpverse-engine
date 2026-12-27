@@ -33,7 +33,7 @@ def _chiave():
 
 
 def crea(cosa, cartella, attesa=600, **parametri):
-    """cosa: ui_kit, icon, logo, illustration, character, creature, object, background. Restituisce {nome: percorso del file salvato}."""
+    """cosa: ui_kit, icon, logo, illustration, portraits, character, creature, object, background. Restituisce {nome: percorso del file salvato}."""
     r = urllib.request.Request(f"{SERVIZIO}/v1/generate_{cosa}", data=json.dumps(parametri).encode(), method="POST",
                                headers={"Content-Type": "application/json", "X-GPverse-Chiave": _chiave(), "User-Agent": "gpverse-app"})
     try:

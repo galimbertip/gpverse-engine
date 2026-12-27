@@ -247,6 +247,40 @@ class RisultatoIllustrazione(BaseModel):
     quota: dict
 
 
+class RichiestaRitratti(BaseModel):
+    sesso: Literal["uomo", "donna"]
+    eta: list[int] = Field([8, 18, 42, 72], min_length=1, max_length=4, description="Da una a quattro età, dalla più giovane: la stessa persona cresce e invecchia. Stesso costo")
+    carnagione: Literal["molto_chiara", "chiara", "olivastra", "ambrata", "bruna", "scura", "molto_scura"] = "chiara"
+    capelli: Literal["neri", "castano_scuro", "castani", "castano_chiaro", "biondi", "rossi"] = Field("castani", description="Colore da giovane: con l'età diventano grigi e poi bianchi da soli")
+    taglio: Literal["corti", "cortissimi", "mossi", "ricci", "afro", "lisci_lunghi", "mossi_lunghi", "raccolti", "caschetto"] = "corti"
+    occhi: Literal["scuri", "nocciola", "verdi", "azzurri", "grigi"] = "scuri"
+    viso: Literal["ovale", "tondo", "lungo", "quadrato", "triangolare"] = "ovale"
+    naso: Literal["dritto", "piccolo", "largo", "aquilino"] = "dritto"
+    segni: list[Literal["lentiggini", "fossetta", "neo", "sopracciglia_folte", "orecchie_a_sventola", "barba", "barba_corta", "baffi", "occhiali"]] = Field(default_factory=list, max_length=4,
+        description="Particolari che restano uguali; barba, baffi e occhiali compaiono dai 25 anni")
+    stile: Literal["fotografico", "semirealistico", "cartoon"] = "fotografico"
+    lato: int = Field(256, ge=64, le=512, description="Lato di ogni ritratto in pixel")
+    rifai: bool = Field(True, description="Se un'età è sbagliata, ridisegna una volta (raddoppia il costo). Falso: mai più di un disegno")
+    seed: Optional[int] = Field(None, ge=0, le=2**31 - 200)
+
+    @field_validator("eta")
+    @classmethod
+    def _eta(cls, v):
+        if any(e < 1 or e > 95 for e in v):
+            raise ValueError("le età vanno da 1 a 95")
+        if sorted(set(v)) != v:
+            raise ValueError("le età vanno in ordine crescente e senza ripetizioni")
+        return v
+
+
+class RisultatoRitratti(BaseModel):
+    ok: bool = True
+    id: str
+    file: dict[str, FileAsset] = Field(..., description="eta_N (PNG) e eta_N_webp per ogni età, foglio con tutte in fila, anteprima, json")
+    metadati: dict
+    quota: dict
+
+
 class RichiestaKit(BaseModel):
     descrizione: str = Field(..., min_length=3, max_length=300, description="A cosa serve il kit, es. 'gioco di calcio allegro' o 'app gestionale blu'. Tema e colori si ricavano dalle parole riconosciute")
     stile: str = Field("cartoon", description="Stesso preset dei personaggi e degli sfondi: cartoon, semirealistico, pixel, anime, fumetto, dipinto, chibi")

@@ -28,7 +28,8 @@ from service.icone import ICONE  # noqa: E402
 from service.illustrazioni import generate_illustration as _genera_illustrazione  # noqa: E402
 from service.logo import generate_logo as _genera_logo  # noqa: E402
 from service.oggetti import generate_object as _genera_oggetto  # noqa: E402
-from service.models import RichiestaCreatura, RichiestaIcona, RichiestaIllustrazione, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
+from service.ritratti import generate_portraits as _genera_ritratti  # noqa: E402
+from service.models import RichiestaRitratti, RichiestaCreatura, RichiestaIcona, RichiestaIllustrazione, RichiestaKit, RichiestaLogo, RichiestaOggetto, RichiestaPersonaggio, RichiestaSfondo  # noqa: E402
 from service.quota import REGISTRO, PianoNonGratuito, QuotaEsaurita  # noqa: E402
 from service.ui_kit import generate_icon as _genera_icona, generate_ui_kit as _genera_kit  # noqa: E402
 
@@ -334,9 +335,43 @@ def quota_status(angolazioni: int = 4, fotogrammi: int = 4) -> dict:
     return s
 
 
+@mcp.tool(description=(
+    "Ritratti della stessa persona inventata a una o più età (fino a quattro), in stile fotografico, semirealistico o cartoon: foto profilo per giochi e app. "
+    "Ogni età è un quadrato già ritagliato, con la testa alla stessa misura; il JSON dice dove cominciano le spalle, per aggiungere una maglia. Circa 105 neuroni a persona, il doppio se va rifatta."
+))
+def generate_portraits(
+    sesso: str,
+    eta: list[int] | None = None,
+    carnagione: str = "chiara",
+    capelli: str = "castani",
+    taglio: str = "corti",
+    occhi: str = "scuri",
+    viso: str = "ovale",
+    naso: str = "dritto",
+    segni: list[str] | None = None,
+    stile: str = "fotografico",
+    lato: int = 256,
+    rifai: bool = True,
+    seed: int | None = None,
+) -> list:
+    """sesso: uomo | donna. eta: crescenti, es. [8, 18, 42, 72]. carnagione: molto_chiara | chiara | olivastra | ambrata | bruna | scura | molto_scura. capelli: neri | castano_scuro | castani | castano_chiaro | biondi | rossi.
+    taglio: corti | cortissimi | mossi | ricci | afro | lisci_lunghi | mossi_lunghi | raccolti | caschetto. occhi: scuri | nocciola | verdi | azzurri | grigi. viso: ovale | tondo | lungo | quadrato | triangolare.
+    naso: dritto | piccolo | largo | aquilino. segni: lentiggini, fossetta, neo, sopracciglia_folte, orecchie_a_sventola, barba, barba_corta, baffi, occhiali. rifai=False: mai più di un disegno."""
+    try:
+        r = _genera_ritratti(RichiestaRitratti(sesso=sesso, eta=eta or [8, 18, 42, 72], carnagione=carnagione, capelli=capelli, taglio=taglio, occhi=occhi, viso=viso, naso=naso, segni=segni or [], stile=stile, lato=lato, rifai=rifai, seed=seed))
+    except (QuotaEsaurita, PianoNonGratuito) as e:
+        return [f"STOP — {e}"]
+    except Exception as e:
+        return [f"ERRORE — {type(e).__name__}: {e}"]
+    base = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    riassunto = {"id": r.id, "zip": f"{base}/v1/lavori/{r.id}.zip" if base else None, "percorsi_sul_server": {k: v.percorso for k, v in r.file.items()},
+                 "neuroni_usati": r.metadati["generazione"]["neuroni"], "quota_rimasta_oggi": r.quota["neuroni_rimasti"], "metadati": r.metadati}
+    return [json.dumps(riassunto, ensure_ascii=False, indent=1), ImmagineMCP(path=r.file["anteprima"].percorso)]
+
+
 @mcp.tool(description="Versione del servizio, tool disponibili e novità dell'ultima versione.")
 def service_info() -> dict:
-    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_logo", "generate_illustration", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
+    return {"servizio": NOME, "versione": VERSIONE, "novita": NOVITA.get(VERSIONE, []), "tool": ["generate_character", "generate_background", "generate_creature", "generate_object", "generate_logo", "generate_illustration", "generate_portraits", "generate_ui_kit", "generate_icon", "quota_status", "service_info"]}
 
 
 def main() -> None:

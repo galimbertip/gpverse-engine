@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const SERVIZIO = (process.env.GPVERSE_SERVIZIO || 'https://gpverse-graphics.onrender.com').replace(/\/+$/, '');
 
-/** cosa: ui_kit, icon, logo, illustration, character, creature, object, background. Restituisce { nome: percorso salvato }. */
+/** cosa: ui_kit, icon, logo, illustration, portraits, character, creature, object, background. Restituisce { nome: percorso salvato }. */
 export async function crea(cosa, cartella, parametri = {}, attesa = 600000) {
   const chiave = (process.env.GPVERSE_CHIAVE || '').trim();
   if (!chiave) throw Object.assign(new Error('Manca la variabile d\'ambiente GPVERSE_CHIAVE'), { codice: 401 });
