@@ -57,7 +57,7 @@ def main(argv=None) -> int:
     v.add_argument("sesso", choices=["uomo", "donna"]); v.add_argument("--eta", default="8,18,42,72")
     for nome, base in (("carnagione", "chiara"), ("capelli", "castani"), ("taglio", "corti"), ("occhi", "scuri"), ("viso", "ovale"), ("naso", "dritto"), ("stile", "fotografico"), ("segni", "")):
         v.add_argument(f"--{nome}", default=base)
-    v.add_argument("--lato", type=int, default=256); v.add_argument("--non-rifare", action="store_true"); v.add_argument("--seed", type=int)
+    v.add_argument("--origine"); v.add_argument("--lato", type=int, default=256); v.add_argument("--non-rifare", action="store_true"); v.add_argument("--seed", type=int)
     sub.add_parser("quota", help="quota gratuita di oggi")
     a = ap.parse_args(argv)
     if a.cmd == "quota":
@@ -76,7 +76,7 @@ def main(argv=None) -> int:
     if a.cmd in ("oggetto", "creatura", "logo", "illustrazione", "ritratti"):
         try:
             if a.cmd == "ritratti":
-                r = generate_portraits(RichiestaRitratti(sesso=a.sesso, eta=[int(e) for e in a.eta.split(",")], carnagione=a.carnagione, capelli=a.capelli, taglio=a.taglio, occhi=a.occhi, viso=a.viso, naso=a.naso,
+                r = generate_portraits(RichiestaRitratti(sesso=a.sesso, eta=[int(e) for e in a.eta.split(",")], carnagione=a.carnagione, origine=a.origine, capelli=a.capelli, taglio=a.taglio, occhi=a.occhi, viso=a.viso, naso=a.naso,
                                                          segni=[s for s in a.segni.split(",") if s], stile=a.stile, lato=a.lato, rifai=not a.non_rifare, seed=a.seed))
             elif a.cmd == "illustrazione":
                 r = generate_illustration(RichiestaIllustrazione(descrizione=a.descrizione, immagine=a.immagine, titolo=a.titolo, sottotitolo=a.sottotitolo, formato=a.formato, inquadratura=a.inquadratura, varianti=a.varianti,

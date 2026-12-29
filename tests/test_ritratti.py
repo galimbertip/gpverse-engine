@@ -142,3 +142,17 @@ def test_api_e_mcp():
     assert "/v1/generate_portraits" in m.PROTETTI and "/v1/generate_portraits" in c.get("/openapi.json").json()["paths"]
     assert c.get("/v1/stima_ritratti?rifai=false").json()["stima"] == pytest.approx(104.2, .1)
     info = service_info(); assert "generate_portraits" in (info if isinstance(info, dict) else info.fn())["tool"]
+
+
+def test_pelle_scura_ripetuta_a_ogni_eta():
+    p = P.prompt_ritratti(R(sesso="uomo", carnagione="molto_scura", capelli="neri", origine="africana"))
+    assert p.count("the same very dark ebony skin") == 5 and "age spots" not in p          # quattro riquadri più la regola generale
+    assert all(x in p for x in ("Black African boy", "Black African young man", "Black African man", "elderly Black African grandfather"))
+    chiaro = P.prompt_ritratti(R(sesso="uomo"))
+    assert "the same fair skin" not in chiaro and "age spots" in chiaro and "African" not in chiaro
+
+
+def test_pelle_troppo_chiara_e_un_difetto():
+    chiaro, scuro = Image.new("RGB", (256, 256), (224, 172, 140)), Image.new("RGB", (256, 256), (96, 62, 44)); d = [{"trovata": True}]
+    assert P.difetti_ritratti([chiaro], d, [20], "molto_scura") == ["20 anni: pelle troppo chiara rispetto alla richiesta"]
+    assert not P.difetti_ritratti([scuro], d, [20], "molto_scura") and not P.difetti_ritratti([chiaro], d, [20], "chiara")

@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.12.1 — 2026-12-29
+Dalle 49 persone disegnate per Novanta: con la pelle scura, ragazzi e anziani uscivano più chiari del bambino e dell'adulto.
+- la carnagione da bruna in su è ripetuta in ogni riquadro; niente più macchie dell'età, che schiarivano gli anziani
+- `origine` (facoltativa): africana, asia_orientale, asia_meridionale, mediorientale, mediterranea, nordica, latinoamericana
+- nuovo controllo «pelle troppo chiara», tarato su 49 tavole vere: vale per scura e molto_scura e può far rifare la tavola
+
 ## V.0.12.0 — 2026-12-27
 Dalla prova dei ritratti per Novanta: con le illustrazioni il riassunto della descrizione perdeva le età.
 - `generate_portraits`: la stessa persona inventata a una o più età, quattro riquadri in una sola immagine

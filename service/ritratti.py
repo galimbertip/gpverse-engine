@@ -28,6 +28,10 @@ _POSTI = {1: ["The only panel"], 2: ["Left panel", "Right panel"], 3: ["Left pan
 
 CARNAGIONI = {"molto_chiara": "very fair porcelain skin", "chiara": "fair skin", "olivastra": "light olive Mediterranean skin", "ambrata": "warm tan skin",
               "bruna": "medium brown skin", "scura": "dark brown skin", "molto_scura": "very dark ebony skin"}
+ORIGINI = {"africana": "Black African", "asia_orientale": "East Asian", "asia_meridionale": "South Asian", "mediorientale": "Middle Eastern", "mediterranea": "Southern European",
+           "nordica": "Northern European", "latinoamericana": "Latin American"}
+SCURE = {"bruna", "scura", "molto_scura"}      # qui il modello, da solo, schiarisce ragazzi e anziani: la pelle si ripete in ogni riquadro
+CHIARA_OLTRE = {"scura": 176, "molto_scura": 168}   # luminosità del viso (0-255) tarata su 49 tavole vere
 CAPELLI = {"neri": "black", "castano_scuro": "dark brown", "castani": "chestnut brown", "castano_chiaro": "light brown", "biondi": "blond", "rossi": "ginger red"}
 TAGLI = {"corti": "short neat", "cortissimi": "very short buzzed", "mossi": "wavy medium-length", "ricci": "curly", "afro": "short natural afro", "lisci_lunghi": "long straight",
          "mossi_lunghi": "long wavy", "raccolti": "tied-back", "caschetto": "chin-length bob"}
@@ -48,17 +52,21 @@ def stima_neuroni_ritratti(r: RichiestaRitratti) -> float:
 
 
 # ---- testo per il modello ----------------------------------------------------------------------
-def descrivi_eta(eta: int, donna: bool, colore: str, taglio: str, adulti: list[str]) -> str:
+def descrivi_eta(eta: int, donna: bool, colore: str, taglio: str, adulti: list[str], pelle: str = "", origine: str = "") -> str:
     """Un'età si riconosce da più segni insieme: proporzioni, pelle, capelli. Il solo numero il modello lo ignora."""
     figlio, giovane, chi = ("girl", "young woman", "woman") if donna else ("boy", "young man", "man")
     piu = f", with {' and '.join(ADULTI[a] for a in adulti)}" if adulti and eta >= 25 else ""
     capelli = f"{TAGLI[taglio]} {CAPELLI[colore]} hair"
+    if origine:
+        figlio, giovane, chi = f"{origine} {figlio}", f"{origine} {giovane}", f"{origine} {chi}"
+    if pelle:
+        piu += f", the same {pelle}"
     if eta < 4:
-        return f"a {max(eta, 1)} year old toddler {figlio}, baby face, chubby cheeks, tiny nose, big eyes, thin soft {CAPELLI[colore]} hair"
+        return f"a {max(eta, 1)} year old toddler {figlio}, baby face, chubby cheeks, tiny nose, big eyes, thin soft {CAPELLI[colore]} hair{piu}"
     if eta < 13:
-        return f"a {eta} year old little {figlio}, small child face with round soft cheeks, big eyes, small nose, thin neck and narrow shoulders, perfectly smooth skin, {capelli}, clearly a child"
+        return f"a {eta} year old little {figlio}, small child face with round soft cheeks, big eyes, small nose, thin neck and narrow shoulders, perfectly smooth skin, {capelli}{piu}, clearly a child"
     if eta < 18:
-        return f"a {eta} year old teenage {figlio}, slim youthful face, smooth skin, {capelli}, clearly a teenager"
+        return f"a {eta} year old teenage {figlio}, slim youthful face, smooth skin, {capelli}{piu}, clearly a teenager"
     if eta < 30:
         return f"a {eta} year old {giovane}, fresh youthful face, smooth firm skin without wrinkles, {capelli}{piu}"
     if eta < 45:
@@ -67,7 +75,7 @@ def descrivi_eta(eta: int, donna: bool, colore: str, taglio: str, adulti: list[s
         return f"a {eta} year old middle-aged {chi}, clear wrinkles on the forehead and around eyes and mouth, slightly sagging cheeks, {TAGLI[taglio]} {CAPELLI[colore]} hair with a lot of gray{piu}"
     if donna:
         taglio = "corti" if taglio not in ("raccolti", "caschetto") else taglio
-    return (f"a {eta} year old elderly {'grandmother' if donna else 'grandfather'}, deep wrinkles all over the face, sagging skin, age spots, thin lips, "
+    return (f"a {eta} year old elderly {origine + ' ' if origine else ''}{'grandmother' if donna else 'grandfather'}, deep wrinkles all over the face, sagging skin, {'' if pelle else 'age spots, thin lips, '}"
             f"{TAGLI[taglio]} {'white hair' if donna else 'thinning white hair with a receding hairline'}{piu}")
 
 
@@ -75,14 +83,16 @@ def prompt_ritratti(r: RichiestaRitratti, insisti: bool = False) -> str:
     n = len(r.eta); donna = r.sesso == "donna"; cx, cy = GRIGLIE[n]
     tratti = [CARNAGIONI[r.carnagione], f"{OCCHI[r.occhi]} eyes", VISI[r.viso], NASI[r.naso]] + [SEGNI[s] for s in r.segni if s in SEGNI]
     adulti = [s for s in r.segni if s in ADULTI and not (donna and s != "occhiali")]
-    pannelli = " ".join(f"{p}: {descrivi_eta(e, donna, r.capelli, r.taglio, adulti)}." for p, e in zip(_POSTI[n], r.eta))
+    pelle = CARNAGIONI[r.carnagione] if r.carnagione in SCURE else ""; origine = ORIGINI.get(r.origine, "")
+    pannelli = " ".join(f"{p}: {descrivi_eta(e, donna, r.capelli, r.taglio, adulti, pelle, origine)}." for p, e in zip(_POSTI[n], r.eta))
     return " ".join(x for x in [
         f"{STILI_RITRATTO[r.stile]}.",
         (f"A square image divided into exactly {n} equal panels, {cy} row{'s' if cy > 1 else ''} and {cx} columns, each panel one separate front-facing head and shoulders portrait. "
-         f"All {n} panels show the same single fictional {'woman' if donna else 'man'} photographed at {n} different ages of {'her' if donna else 'his'} life."
-         if n > 1 else f"One front-facing head and shoulders portrait of a fictional {'woman' if donna else 'man'}."),
+         f"All {n} panels show the same single fictional {origine + ' ' if origine else ''}{'woman' if donna else 'man'} photographed at {n} different ages of {'her' if donna else 'his'} life."
+         if n > 1 else f"One front-facing head and shoulders portrait of a fictional {origine + ' ' if origine else ''}{'woman' if donna else 'man'}."),
         f"Identical in every panel: {', '.join(tratti)}.",
         pannelli,
+        f"The skin tone is exactly the same {pelle} in every panel, from childhood to old age: it never gets lighter." if pelle and n > 1 else "",
         "The ages are very different from panel to panel: nobody looks the same age twice." if n > 1 else "",
         "The child must look like a real child and the elderly person must look really old, not the same adult repeated." if insisti and n > 1 else "",
         "In every panel the head is centered and entirely visible with some space above the hair, the face has the same size, eyes look at the camera, calm friendly expression, mouth closed.",
@@ -162,10 +172,16 @@ def capelli_chiari(q: Image.Image) -> tuple[float, float]:
     return round(float(np.median(a[:, 2])), 1), round(float(np.median(a[:, 1])), 1)
 
 
+def luce_pelle(q: Image.Image) -> float:
+    """Luminosità del viso tra occhi e bocca. Si guarda la parte più chiara, così barba e baffi non contano."""
+    n = q.width; a = np.asarray(q.convert("L").crop((round(n * .35), round(n * .375), round(n * .65), round(n * .65))))
+    return round(float(np.percentile(a, 70)), 1)
+
+
 SOGLIA_UGUALI = .93
 
 
-def difetti_ritratti(quadri: list[Image.Image], dati: list[dict], eta: list[int]) -> list[str]:
+def difetti_ritratti(quadri: list[Image.Image], dati: list[dict], eta: list[int], carnagione: str = "") -> list[str]:
     out = [f"{e} anni: viso non trovato" for d, e in zip(dati, eta) if not d["trovata"]]
     for i in range(len(eta)):
         for j in range(i + 1, len(eta)):
@@ -174,6 +190,8 @@ def difetti_ritratti(quadri: list[Image.Image], dati: list[dict], eta: list[int]
     for q, e, d in zip(quadri, eta, dati):
         if e >= 65 and d["trovata"] and capelli_chiari(q)[0] < 95:
             out.append(f"{e} anni: capelli troppo scuri per l'età")
+        if carnagione in CHIARA_OLTRE and d["trovata"] and luce_pelle(q) > CHIARA_OLTRE[carnagione]:
+            out.append(f"{e} anni: pelle troppo chiara rispetto alla richiesta")
     return out
 
 
@@ -197,7 +215,7 @@ def generate_portraits(req: RichiestaRitratti, fornitore=None, cartella: Path | 
         w, h = g.immagine.width // cx, g.immagine.height // cy
         coppie = [ritaglia_ritratto(g.immagine.crop((i % cx * w, i // cx * h, (i % cx + 1) * w, (i // cx + 1) * h)), req.lato) for i in range(len(req.eta))]
         quadri, dati = [c[0] for c in coppie], [c[1] for c in coppie]
-        return p, g.immagine, quadri, dati, difetti_ritratti(quadri, dati, req.eta), s
+        return p, g.immagine, quadri, dati, difetti_ritratti(quadri, dati, req.eta, req.carnagione), s
     scelta = disegna(seed, False)
     if scelta[4] and req.rifai:
         try:

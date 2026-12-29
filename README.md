@@ -99,6 +99,7 @@ La stessa persona inventata a una o più età: foto profilo per giochi e app. Un
 |---|---|
 | `sesso` | `uomo` · `donna` |
 | `eta` | da una a quattro, crescenti; di partenza 8, 18, 42, 72 |
+| `origine` | facoltativa: `africana`, `asia_orientale`, `asia_meridionale`, `mediorientale`, `mediterranea`, `nordica`, `latinoamericana` |
 | `carnagione`, `capelli`, `taglio`, `occhi`, `viso`, `naso`, `segni` | elenchi chiusi, vedi `/docs`: niente testo libero, quindi niente traduzioni |
 | `stile` | `fotografico` · `semirealistico` · `cartoon` |
 | `lato` | da 64 a 512 pixel |

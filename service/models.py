@@ -251,6 +251,8 @@ class RichiestaRitratti(BaseModel):
     sesso: Literal["uomo", "donna"]
     eta: list[int] = Field([8, 18, 42, 72], min_length=1, max_length=4, description="Da una a quattro età, dalla più giovane: la stessa persona cresce e invecchia. Stesso costo")
     carnagione: Literal["molto_chiara", "chiara", "olivastra", "ambrata", "bruna", "scura", "molto_scura"] = "chiara"
+    origine: Optional[Literal["africana", "asia_orientale", "asia_meridionale", "mediorientale", "mediterranea", "nordica", "latinoamericana"]] = Field(None,
+        description="Lineamenti della persona. Se manca, li decide il disegno a partire da carnagione e capelli")
     capelli: Literal["neri", "castano_scuro", "castani", "castano_chiaro", "biondi", "rossi"] = Field("castani", description="Colore da giovane: con l'età diventano grigi e poi bianchi da soli")
     taglio: Literal["corti", "cortissimi", "mossi", "ricci", "afro", "lisci_lunghi", "mossi_lunghi", "raccolti", "caschetto"] = "corti"
     occhi: Literal["scuri", "nocciola", "verdi", "azzurri", "grigi"] = "scuri"
