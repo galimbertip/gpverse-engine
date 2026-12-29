@@ -27,11 +27,11 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi, solo_figura
-from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, altezza_in_piedi, posa_sbagliata, arma_doppia, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
+from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, altezza_in_piedi, posa_sbagliata, arma_doppia, asta_nera, piega_indietro, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
 from .ritocchi import barba_mancante, numero_ritrovato, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .fedelta import completa
-from .prompts import ANIMAZIONI, azione_per, MOMENTI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, vista_per, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
+from .prompts import ANIMAZIONI, azione_per, con_spada, MOMENTI, CHIAVI, GUARDA_A_SINISTRA, PROFILI, SISTEMA_TRADUZIONE, calcio_non_americano, maglia_liscia, viste_richieste, vista_per, scegli_chiave, prompt_fotogramma, prompt_riferimento, prompt_riga, ripiego_traduzione, stile_testo
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_riferimento, costo_testo
 
 RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura intera)
@@ -190,6 +190,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
 
     righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
     rifacimenti, da_rivedere = {"n": 0}, {}
+    spada = anim.endswith("_arma") and con_spada(req.descrizione)
     # il numero di un personaggio già pronto si nasconde al modello: lo ricopierebbe di lato, e nella vista specchiata si leggerebbe al contrario
     rif_modello = cancella_numero(rif_rgba, numero) if numero and gia_pronto is not None else rif_rgba
     refs_modello = [_su_fondo(rif_modello, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
@@ -203,7 +204,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         singole = _pose_singole(req)
         if singole:
             for i in range(req.fotogrammi):
-                m = riga_manichini(anim, nome, [i], req.fotogrammi, colore_chiave, 256, 512)
+                m = riga_manichini(anim, nome, [i], req.fotogrammi, colore_chiave, 256, 512, spada)
                 p = liscia(prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, anim, i, req.fotogrammi, chiave, True, nome.startswith("retro")))
                 gr = fornitore.genera(p, 512, RIGA_H, seed + i, [refs_modello[0], m])
                 neuroni += gr.neuroni; modello_righe = gr.modello; prompts_righe[f"{nome}_{i}"] = p
@@ -219,7 +220,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             guidata = ha_guida(anim, nome, req.fotogrammi)
             base = len(frames)
             if guidata:
-                m = riga_manichini(anim, nome, list(range(base, base + n)), req.fotogrammi, colore_chiave, _riga_w(n, anim), RIGA_H)
+                m = riga_manichini(anim, nome, list(range(base, base + n)), req.fotogrammi, colore_chiave, _riga_w(n, anim), RIGA_H, spada)
                 m.save(grezzi / f"guida_{nome}_{c}.png")
                 refs_riga.append(m); manichini_idx = len(refs_riga) - 1
             elif nome == "retro" and "fronte" in righe_per_vista and n > 1:
@@ -274,7 +275,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             if guidata:
                 armata = anim.endswith("_arma")
                 liste += [[i for i, f in enumerate(fr) if gambe_in_piu(f, armata) and not (anim.startswith("sconfitta") and i >= len(fr) / 2)], fotogrammi_uguali(fr, anim, nome),
-                          colori_estranei(fr, rif=rif_rgba if anim in COMBATTIMENTO else None), [i for i, f in enumerate(fr) if armata and arma_doppia(f)]]
+                          colori_estranei(fr, rif=rif_rgba if anim in COMBATTIMENTO else None), [i for i, f in enumerate(fr) if armata and (arma_doppia(f) or spada and asta_nera(f))]]
                 if not ripete(anim) and anim != "esultanza":            # a braccia alzate in cima ci sono le mani
                     liste.append(testa_diversa(fr, rif_rgba, anim, nome))
                 if azione_di_lato:
@@ -314,7 +315,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         for i in ([] if ricavabile and buoni else sbagliati):
             if not buoni and not guidata:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono come esempio)"; continue
-            esempio = (riga_manichini(anim, nome, [i], len(frames), colore_chiave, 256, 512) if guidata
+            esempio = (riga_manichini(anim, nome, [i], len(frames), colore_chiave, 256, 512, spada) if guidata
                        else _su_fondo(frames[buoni[0]], colore_chiave))
             pf = liscia(prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, anim, i, len(frames), chiave, guidata, nome.startswith("retro")))
             r1 = rifai(pf, 512, seed + 100 + i, [refs_modello[0], esempio], f"rifatto_{nome}_{i}.jpg")
@@ -346,6 +347,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             frames = [ritaglia(f) for f in frames]
             frames, passo = passo_frontale(frames, rif_rgba, anim, nome, set(anomali(frames)) | set(capelli_diversi(frames)))
             info_dir.update(passo)
+        if azione_di_lato and anim in ("colpito", "colpito_arma"):
+            frames, info_dir["gradi_all_indietro"] = piega_indietro([ritaglia(f) for f in frames])
         if guidata:
             frames = stessa_misura([ritaglia(f) for f in frames], anim, nome)
             if not ripete(anim):               # una posa copiata tiene la misura dell'originale

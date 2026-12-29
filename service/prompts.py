@@ -22,7 +22,7 @@ MOMENTI = {
     "esultanza": ["crouching with both knees bent, arms low and open", "standing up on the toes, both arms raised high and wide",
                   "both arms raised high and wide, one knee lifted", "both feet down, both arms raised high and wide"],
     "attacco": ["fighting guard, one fist pulled back beside the ribs", "stepping forward, the fist starting to move", "lunging with the punching arm fully straight at shoulder height", "returning to fighting guard, both fists up"],
-    "attacco_arma": ["ready to thrust: the elbow pulled far back behind the ribs, the fist beside the waist, the weapon pointing forward, body leaning slightly back", "weapon swinging forward past the body", "lunging with the arm straight and the weapon pointing forward", "weapon low in front after the strike"],
+    "attacco_arma": ["guard: standing upright with the feet close, the weapon raised almost vertical in front of the chest", "weapon swinging forward past the body", "lunging with the arm straight and the weapon pointing forward", "weapon low in front after the strike"],
     "attacco_distanza": ["raising the weapon", "aiming the weapon forward", "shooting, body pushed slightly back", "lowering the weapon"],
     "magia": ["both hands gathered close to the chest", "both hands drawn back beside the ribs", "both arms straight forward with open palms", "arms relaxing, elbows bent"],
     "colpito": ["flinching, shoulders tense", "thrown backwards, torso leaning back, arms flying forward", "staggering back, one foot behind", "regaining balance, knees slightly bent"],
@@ -31,6 +31,7 @@ MOMENTI = {
 
 
 _ARMA = re.compile(r"\b(spad(?:a|e|one)|sciabola|katana|ascia|accetta|martello|mazza|lancia|pugnale|coltello|bastone|falce|tridente|alabarda|swords?|sabre|saber|axe|hammer|mace|spear|dagger|knife|staff|scythe|trident|halberd)\b", re.I)
+_SPADA = re.compile(r"\b(spad(?:a|e|one)|sciabola|katana|swords?|sabre|saber)\b", re.I)
 _ARMA_DISTANZA = re.compile(r"\b(arco e frecce|arco|balestra|pistola|fucile|cannone|blaster|bow|crossbow|gun|pistol|rifle|cannon)\b", re.I)
 
 
@@ -41,6 +42,11 @@ def azione_per(animazione: str, descrizione: str) -> str:
     if _ARMA_DISTANZA.search(descrizione):
         return "attacco_distanza" if animazione == "attacco" else animazione
     return animazione + "_arma" if _ARMA.search(descrizione) else animazione
+
+
+def con_spada(descrizione: str) -> bool:
+    """Nella sagoma guida la spada si disegna come una spada: un'asta scura a volte veniva ricopiata."""
+    return bool(_SPADA.search(descrizione))
 
 
 def momento(animazione: str, indice: int, totale: int) -> str:
@@ -90,7 +96,7 @@ ANIMAZIONI = {
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
     "attacco": ("punch attack animation", "guard with the fist pulled back beside the ribs, lunging step, impact with the punching arm fully straight at shoulder height, recovery back to guard; bare hands, no weapon, no motion lines, no impact effects"),
-    "attacco_arma": ("weapon attack animation", "wind-up with the elbow pulled back and the weapon pointing forward from beside the waist, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the face and the body keep looking in the same direction in every frame, also in the wind-up when only the weapon points behind the back; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
+    "attacco_arma": ("weapon attack animation", "standing guard with the weapon raised almost vertical in front of the chest, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the face and the body keep looking in the same direction in every frame, also in the wind-up when only the weapon points behind the back; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
     "attacco_distanza": ("ranged attack animation", "raising the weapon, aiming, shooting with a small recoil, lowering the weapon; the same single weapon of image 0 in every frame, no projectile, no flash, no smoke, no motion lines"),
     "magia": ("spell casting animation", "gathering energy with both hands close to the chest, drawing both hands back, thrusting both open palms forward with straight arms, relaxing the arms; no glow, no particles, no magic effects, no motion lines"),
     "colpito": ("getting hit animation", "flinching, thrown backwards with the torso leaning back and the arms flying forward, staggering back, regaining balance; pained face, no blood, no stars, no motion lines"),
@@ -126,7 +132,7 @@ for _a in ("colpito", "sconfitta"):          # chi ha una spada non la perde qua
     MOMENTI[_a + "_arma"] = [m + ", weapon still in hand" for m in MOMENTI[_a]]
 MOMENTI["colpito_arma"] = ["flinching, shoulders tense, weapon held in front", "thrown backwards, torso leaning far back, weapon held in front, the other arm hanging behind the body",
                            "staggering back, one foot behind, weapon held in front", "regaining balance, knees slightly bent, weapon held in front"]
-UNA_SOLA_ARMA = ("The dark stick of the mannequin is the weapon of image 0, gripped in the hand: draw it once, as that weapon, with the same size and direction. Exactly one weapon in the whole picture: "
+UNA_SOLA_ARMA = ("The weapon in the hand of the mannequin only shows where it is and where it points: draw there the weapon of image 0, once, with its own shape and colors, never a plain dark stick. Exactly one weapon in the whole picture: "
                  "nothing hanging at the belt, no scabbard, no second blade; the other hand is empty.")
 
 

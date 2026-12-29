@@ -146,7 +146,8 @@ def test_combattimento_intero(tmp_path, monkeypatch, anim, descr, variante):
     r = ch.generate_character(req, fornitore=f, cartella=tmp_path)
     a = r.metadati["animazione"]; g = json.loads(Path(r.json_dati.percorso).read_text())["generazione"]
     assert a["nome"] == anim and a["variante"] == variante and a["ciclo"] is False and a["impatto"] == impatto(variante or anim, 4)
-    assert g["controllo_direzione"]["sinistra"]["fotogrammi_corretti"] == {} and g["neuroni"] <= ch.stima_neuroni(req)
+    assert g["controllo_direzione"]["sinistra"]["fotogrammi_corretti"].keys() <= ({"3"} if variante == "sconfitta_arma" else set()) and g["neuroni"] <= ch.stima_neuroni(req)
+    # il pittore finto dipinge il manichino tutto grigio: in ginocchio una sua gamba somiglia a una seconda lama
     riga = Image.open(Path(r.json_dati.percorso).parent / "grezzi" / "riga_sinistra_0.jpg")
     assert riga.width == (1024 if anim in ("colpito", "sconfitta") else 1536)
 
@@ -222,3 +223,23 @@ def test_incerto_non_si_copia(tmp_path, monkeypatch):
     foglio = Image.open(r.sprite_sheet.percorso); c = foglio.width // 4
     celle = [foglio.crop((i * c, 0, i * c + c, foglio.height)).tobytes() for i in range(4)]
     assert len(set(celle)) == 4
+
+
+def test_bastone_nero_e_sbilanciamento():
+    from service.imaging import ritaglia, scontorna
+    from service.pose import _inclinazione, asta_nera, piega_indietro
+    from service.prompts import con_spada
+    fig = lambda n: ritaglia(scontorna(Image.open(Path(__file__).parent / "dati" / n).convert("RGB"), chiave=(0, 255, 0))[0])
+    assert asta_nera(fig("terza_attacco_1.jpg")) and not asta_nera(fig("terza_attacco_2.jpg")) and not asta_nera(fig("terza_colpito_2.jpg"))
+    dritto = fig("terza_colpito_2.jpg"); f, g = piega_indietro([dritto] * 4)
+    assert g[0] == g[3] == 0 and g[1] > g[2] > 3 and _inclinazione(f[1]) > _inclinazione(f[2]) > _inclinazione(f[0]) + 3
+    assert con_spada("cavaliere con la spada") and not con_spada("nano con ascia")
+
+
+def test_guida_con_la_spada(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); viste = []; vera = ch.riga_manichini
+    monkeypatch.setattr(ch, "riga_manichini", lambda *a: viste.append(a[-1]) or vera(*a))
+    for d in ("cavaliere con la spada", "nano con ascia"):
+        ch.generate_character(RichiestaPersonaggio(descrizione=d, animazione="colpito", solo_vista="lato", fotogrammi=4, seed=3), fornitore=CopiaPose(), cartella=tmp_path)
+    assert viste[0] is True and viste[-1] is False
+    assert manichino("attacco_arma", "sinistra", 0, 4, 300, spada=True).height <= manichino("colpito", "sinistra", 0, 4, 300).height + 3, "la spada alzata non supera la testa"

@@ -2,6 +2,13 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.13.4 — 2026-12-29
+Dalla terza prova del soldato: figure coerenti e una sola spada, ma un bastone nero e poco movimento.
+- la sagoma guida disegna una spada d'acciaio quando la descrizione parla di spade
+- `asta_nera`: riconosce il bastone della sagoma ricopiato al posto della spada
+- `attacco_arma`: si parte in piedi, con l'arma alzata davanti al petto; poi il fendente scende
+- `piega_indietro`: chi viene colpito si inclina fino a farlo vedere (il modello lo disegna quasi dritto)
+
 ## V.0.13.3 — 2026-12-29
 Dalla prova in qualità alta: quattro pose d'attacco disegnate bene, due scartate per errore.
 - `gambe_in_piu`: la spada abbassata non è una terza gamba

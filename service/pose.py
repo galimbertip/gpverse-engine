@@ -29,8 +29,8 @@ _AZIONI = {
     # guardia con il pugno al fianco, passo, pugno a braccio teso in affondo, ritorno in guardia
     "attacco": [(2, -20, 14, 24, 20, -58, 122, 42, 100, 0, 0), (10, -26, 16, 34, 32, -14, 100, 34, 100, 0, 0),
                 (16, -36, 6, 46, 44, 86, 3, -28, 108, 0, 0), (5, -20, 14, 26, 24, 36, 92, 44, 92, 0, 0)],
-    # gomito indietro con l'arma già puntata avanti (tirata dietro la schiena il modello aggiungeva un terzo braccio), oscillazione, affondo, arma bassa davanti
-    "attacco_arma": [(-8, -14, 16, 20, 18, -52, 128, -14, 16, 0, 0), (8, -26, 16, 34, 32, 20, 52, 0, 60, 0, 0),
+    # in piedi con l'arma alta davanti al petto (tirata dietro la schiena il modello aggiungeva un terzo braccio), fendente che scende, affondo, arma bassa davanti
+    "attacco_arma": [(-6, -6, 10, 12, 14, 14, 96, -14, 16, 0, 0), (8, -26, 16, 34, 32, 20, 52, 0, 60, 0, 0),
                      (16, -36, 6, 46, 44, 84, 4, -34, 40, 0, 0), (18, -30, 10, 42, 40, 34, 14, -24, 40, 0, 0)],
     # mani raccolte al petto, tirate indietro, palmi in avanti a braccia tese, si rilassa
     "magia": [(0, -8, 10, 12, 14, 18, 118, 26, 112, 0, 0), (-8, -12, 12, 16, 20, -48, 112, -36, 112, 0, 0),
@@ -45,7 +45,7 @@ _AZIONI = {
 # da quale vista ogni azione si capisce, e quindi ha la sagoma guida
 _DI_LATO = {"sinistra", "fronte_sinistra", "retro_sinistra"}
 # direzione dell'arma nei quattro momenti (0 = in basso, 90 = avanti): mai sopra la testa né sotto i piedi, così l'altezza resta quella del corpo
-_ARMA = {"attacco_arma": [104, 128, 88, 48], "colpito_arma": [122, 126, 118, 112], "sconfitta_arma": [68, 74, 82, 88]}
+_ARMA = {"attacco_arma": [160, 124, 88, 48], "colpito_arma": [122, 126, 118, 112], "sconfitta_arma": [68, 74, 82, 88]}
 # con l'arma: la tiene davanti la mano vicina, l'altro braccio resta indietro. Due braccia tese in avanti il modello le disegna come due spade
 _AZIONI.update(colpito_arma=[(-4, 4, 8, -8, 10, 22, 58, -10, 14, 0, 0), (-24, 26, 14, -18, 16, 52, 38, -22, 12, 0, 0),
                              (-14, 12, 24, -30, 10, 34, 52, -18, 14, 0, 0), (6, 14, 28, -14, 18, 12, 66, -8, 16, 0, 0)], sconfitta_arma=_AZIONI["sconfitta"])
@@ -148,8 +148,8 @@ def _scheletro(animazione: str, fase: float) -> list[tuple[str, np.ndarray, np.n
     return seg
 
 
-def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: int = 460) -> Image.Image:
-    """Un manichino RGBA ritagliato sulla figura, posa `indice` di `totale`."""
+def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: int = 460, spada: bool = False) -> Image.Image:
+    """Un manichino RGBA ritagliato sulla figura, posa `indice` di `totale`. `spada`: l'arma è disegnata come una spada d'acciaio, non come un'asta."""
     a = math.radians(ANGOLO_VISTA[vista])
     k, lato = 2, altezza * 2
     im = Image.new("RGBA", (lato * k, lato * k), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
@@ -158,8 +158,17 @@ def manichino(animazione: str, vista: str, indice: int, totale: int, altezza: in
         x, vicino = -p[0] * math.sin(a) + p[1] * math.cos(a), p[0] * math.cos(a) + p[1] * math.sin(a)
         # camera appena sollevata: ciò che è più vicino sta un po' più in basso (non di fronte: nasconderebbe il piede sollevato)
         return (lato / 2 + x * altezza) * k, (lato / 2 - (p[2] - vicino * (0 if vista == "fronte" else 0.12)) * altezza) * k, vicino
-    seg = [(schermo(p), schermo(q), s, g) for _, p, q, s, g in _scheletro_di(animazione, vista, indice, totale)]
-    for (x0, y0, _), (x1, y1, _), s, g in sorted(seg, key=lambda t: t[0][2] + t[1][2]):
+    seg = [(schermo(p), schermo(q), s, g, parte) for parte, p, q, s, g in _scheletro_di(animazione, vista, indice, totale)]
+    for (x0, y0, _), (x1, y1, _), s, g, parte in sorted(seg, key=lambda t: t[0][2] + t[1][2]):
+        if parte == "arma" and spada:                 # un'asta scura il modello a volte la ricopia com'è
+            o = np.array([x0, y0]); v = np.array([x1, y1]) - o; n = np.array([-v[1], v[0]]) / max(1e-6, np.hypot(*v)); r = s * altezza * k * .62
+            forma = lambda q, e: [tuple(o + v * t + n * z) for t, z in ((.10 - e, q), (.86, q), (1 + e * 1.6, 0), (.86, -q), (.10 - e, -q))]
+            d.polygon(forma(r + 5 * k, .02), fill=(30, 30, 30, 255)); d.polygon(forma(r, 0), fill=(196, 202, 210, 255))
+            for a0, b0, w0, col in ((-.10, .10, r * 1.5, (96, 60, 34, 255)),):
+                d.line((*(o + v * a0), *(o + v * b0)), fill=col, width=round(w0))
+            for w0, col in ((r * 1.3 + 8 * k, (30, 30, 30, 255)), (r * 1.3, (150, 156, 165, 255))):
+                e = 4 * k if w0 > r * 1.3 else 0; d.line((*(o + v * .10 - n * (r * 3 + e)), *(o + v * .10 + n * (r * 3 + e))), fill=col, width=round(w0))
+            continue
         for bordo, col in ((5 * k, (30, 30, 30, 255)), (0, (g, g, g, 255))):
             r = s * altezza * k / 2 + bordo
             d.line((x0, y0, x1, y1), fill=col, width=round(2 * r))
@@ -189,9 +198,9 @@ def sagoma_gambe(animazione: str, vista: str, indice: int, totale: int, altezza:
     return gambe.crop(tutto.getbbox())
 
 
-def riga_manichini(animazione: str, vista: str, indici: list[int], totale: int, colore: tuple[int, int, int], w: int, h: int = 512) -> Image.Image:
+def riga_manichini(animazione: str, vista: str, indici: list[int], totale: int, colore: tuple[int, int, int], w: int, h: int = 512, spada: bool = False) -> Image.Image:
     """Le pose richieste in fila, una per spazio uguale, sul fondo da togliere e con i piedi sulla stessa linea."""
-    figure = [manichino(animazione, vista, i, totale, altezza=round(h * 0.86)) for i in indici]
+    figure = [manichino(animazione, vista, i, totale, altezza=round(h * 0.86), spada=spada) for i in indici]
     spazio = w / len(figure)
     scala = min(1.0, h * 0.86 / max(f.height for f in figure), spazio * 0.82 / max(f.width for f in figure))
     riga = Image.new("RGB", (w, h), colore)
@@ -275,6 +284,48 @@ def arma_doppia(f: Image.Image) -> bool:
     """Due lame lunghe che non sono sulla stessa retta: il modello ha disegnato la sua spada e anche quella della sagoma."""
     v = [x for x in _lame(f)[0] if x[2] >= 88 and 8 <= x[3] <= 17]
     return any(abs(a[1] @ b[1]) < .95 or abs((b[0] - a[0]) @ np.array([-a[1][1], a[1][0]])) >= 18 for i, a in enumerate(v) for b in v[i + 1:])
+
+
+def asta_nera(f: Image.Image) -> bool:
+    """Un'asta scura e piena al posto della spada: il modello ha ricopiato l'arma della sagoma."""
+    h = 400; g = f.resize((max(1, round(f.width * h / f.height)), h), Image.LANCZOS); c = np.asarray(g.convert("RGB").convert("HSV")).astype(int)
+    buio = (np.asarray(g.getchannel("A")) > 200) & (c[..., 2] < 95) & ((c[..., 1] < 80) | (c[..., 2] < 45))
+    im = Image.fromarray((buio * 255).astype(np.uint8)).filter(ImageFilter.MinFilter(5)).point(lambda v: 100 if v else 0)
+    while (p := np.argwhere(np.asarray(im) == 100)).size:
+        ImageDraw.floodfill(im, (int(p[0][1]), int(p[0][0])), 200, thresh=0); pezzo = np.asarray(im) == 200; im.paste(1, mask=Image.fromarray(pezzo))
+        q = np.argwhere(pezzo).astype(float)
+        if len(q) < 60:
+            continue
+        m = q.mean(0); d = np.linalg.eigh(np.cov((q - m).T))[1][:, 1]; lungo = float(np.ptp((q - m) @ d))
+        largo = len(q) / max(1, lungo)
+        if 60 < lungo < 150 and 3 < largo < 8 and lungo > largo * 6 and m[0] < h * .62:      # più in basso ci sono gli stivali scuri
+            return True
+    return False
+
+
+def _inclinazione(f: Image.Image) -> float:
+    """Di quanti gradi la testa sta dietro il punto a metà tra i piedi, per chi guarda a sinistra (positivo = sbilanciato indietro)."""
+    h = 300; a = np.asarray(f.getchannel("A").resize((max(1, round(f.width * h / f.height)), h))) > 128
+    testa, piedi = (np.flatnonzero(a[int(h * y0):int(h * y1)].any(0)) for y0, y1 in ((.02, .12), (.90, 1)))
+    if not len(testa) or not len(piedi):
+        return 0.0
+    return math.degrees(math.atan2((testa.min() + testa.max() - piedi.min() - piedi.max()) / 2, h * .88))
+
+
+# gradi di sbilanciamento all'indietro nei quattro momenti di chi viene colpito
+_SBILANCIO = (0, 14, 8, 0)
+
+
+def piega_indietro(frames: list[Image.Image], massimo: float = 12) -> tuple[list[Image.Image], list[float]]:
+    """Chi viene colpito si sbilancia: il modello lo disegna quasi dritto, qui la figura si inclina quanto basta perché il colpo si veda."""
+    out, gradi = [], []
+    for i, f in enumerate(frames):
+        voluta = float(np.interp(i / max(1, len(frames) - 1) * 3, range(4), _SBILANCIO)); manca = voluta - _inclinazione(f)
+        g = min(massimo, manca) if voluta > 1 and manca > 2 else 0.0; gradi.append(round(g, 1))
+        if g:
+            f = f.rotate(-g, Image.BICUBIC, expand=True); f = f.crop(f.getchannel("A").point(lambda v: 255 if v > 20 else 0).getbbox())
+        out.append(f)
+    return out, gradi
 
 
 def gambe_in_piu(f: Image.Image, arma: bool = False) -> bool:
