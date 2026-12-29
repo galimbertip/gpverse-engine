@@ -35,10 +35,12 @@ _ARMA_DISTANZA = re.compile(r"\b(arco e frecce|arco|balestra|pistola|fucile|cann
 
 
 def azione_per(animazione: str, descrizione: str) -> str:
-    """L'attacco cambia con ciò che il personaggio ha in mano: pugno, arma da mischia o arma a distanza."""
-    if animazione != "attacco" or re.search(r"\b(disarmat[oa]|senza armi|unarmed|a mani nude|bare hands)\b", descrizione, re.I):
+    """Le pose cambiano con ciò che il personaggio ha in mano: pugno, arma da mischia o arma a distanza."""
+    if animazione not in ("attacco", "colpito", "sconfitta") or re.search(r"\b(disarmat[oa]|senza armi|unarmed|a mani nude|bare hands)\b", descrizione, re.I):
         return animazione
-    return "attacco_distanza" if _ARMA_DISTANZA.search(descrizione) else "attacco_arma" if _ARMA.search(descrizione) else animazione
+    if _ARMA_DISTANZA.search(descrizione):
+        return "attacco_distanza" if animazione == "attacco" else animazione
+    return animazione + "_arma" if _ARMA.search(descrizione) else animazione
 
 
 def momento(animazione: str, indice: int, totale: int) -> str:
@@ -88,7 +90,7 @@ ANIMAZIONI = {
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
     "attacco": ("punch attack animation", "guard with the fist pulled back beside the ribs, lunging step, impact with the punching arm fully straight at shoulder height, recovery back to guard; bare hands, no weapon, no motion lines, no impact effects"),
-    "attacco_arma": ("weapon attack animation", "wind-up with the weapon pulled back behind the body, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
+    "attacco_arma": ("weapon attack animation", "wind-up with the weapon pulled back behind the body, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the face and the body keep looking in the same direction in every frame, also in the wind-up when only the weapon points behind the back; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
     "attacco_distanza": ("ranged attack animation", "raising the weapon, aiming, shooting with a small recoil, lowering the weapon; the same single weapon of image 0 in every frame, no projectile, no flash, no smoke, no motion lines"),
     "magia": ("spell casting animation", "gathering energy with both hands close to the chest, drawing both hands back, thrusting both open palms forward with straight arms, relaxing the arms; no glow, no particles, no magic effects, no motion lines"),
     "colpito": ("getting hit animation", "flinching, thrown backwards with the torso leaning back and the arms flying forward, staggering back, regaining balance; pained face, no blood, no stars, no motion lines"),
@@ -119,6 +121,9 @@ def sfondo(chiave: str = "verde") -> str:
 
 
 SFONDO = sfondo("verde")  # compatibilità
+for _a in ("colpito", "sconfitta"):          # chi ha una spada non la perde quando viene colpito o cade in ginocchio
+    ANIMAZIONI[_a + "_arma"] = (ANIMAZIONI[_a][0], ANIMAZIONI[_a][1] + "; the same single weapon of image 0 stays in the same hand in every frame")
+    MOMENTI[_a + "_arma"] = [m + ", weapon still in hand" for m in MOMENTI[_a]]
 
 
 COLORI_COME_RIF = ("Clothing colors exactly as in image 0 in every frame: the same color of shirt, shorts, socks and shoes, never swapped, "
@@ -174,7 +179,7 @@ def prompt_riga(descr_en: str, stile: str, palette: list[str] | None, vista: str
     if manichini is not None:
         guida = (f"Image {manichini} is only a pose guide: a row of {fotogrammi} plain gray mannequins, already seen from this camera angle. Figure by figure, from left to right, copy exactly the pose of the matching mannequin: "
                  "the same leg in front, the same bent knee, the same lifted foot, the same arms. Neighbouring figures have clearly different leg positions. "
-                 "Do not copy the look of the mannequins: no gray skin, no joints, no blank faces; every figure is the character of image 0, fully dressed. " + DUE_E_DUE)
+                 "Do not copy the look of the mannequins: no gray skin, no joints, no bald smooth heads, no blank faces: every head has the face, hair, beard and helmet or hat of image 0; every figure is the character of image 0, fully dressed. " + DUE_E_DUE)
     return " ".join(x for x in [
         f"Game sprite sheet, camera angle for ALL frames: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), same face, outfit, colors and proportions, and the identical hairstyle with the same hair volume, length and texture as in image 0 seen from every side, but seen from this camera angle.",
@@ -224,7 +229,7 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
         f"Single game sprite frame, camera angle: {vista}.",
         f"The exact same character as in image 0 ({descr_en}), identical hairstyle and hair volume, drawn exactly from the same camera angle and in the same direction as the figure in image 1.",
         ("Image 1 is only a pose guide, a plain gray mannequin: copy exactly its pose, the same leg in front, the same bent knee, the same lifted foot, the same arms. "
-         "Do not copy its look: no gray skin, no joints, no blank face; the figure is the character of image 0, fully dressed. " + DUE_E_DUE) if manichino else "",
+         "Do not copy its look: no gray skin, no joints, no bald smooth head, no blank face: the head has the face, hair, beard and helmet or hat of image 0; the figure is the character of image 0, fully dressed. " + DUE_E_DUE) if manichino else "",
         numero_dietro(descr_en) if di_spalle else "",
         VESTITI_SENZA_MARCHI + ".", COLORI_COME_RIF,
         (f"Show one full-body pose: {momento(animazione, indice, totale)}. The space around the feet is empty: no ball, no object, no motion lines." if manichino and momento(animazione, indice, totale)

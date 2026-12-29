@@ -2,6 +2,12 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.13.1 — 2026-12-29
+Dalla prima prova vera delle animazioni di combattimento (un soldato con elmo e spada).
+- `orienta_sagoma`: nelle azioni di lato un fotogramma si specchia solo se ricalca meglio la sua posa; con l'elmo le ombre del viso ingannavano
+- controlli nuovi, tarati sui disegni veri (`tests/dati`): viso girato al contrario, testa liscia copiata dalla sagoma
+- `colpito` e `sconfitta` con l'arma in mano, se il personaggio ne ha una; le sagome delle azioni hanno il naso
+
 ## V.0.13.0 — 2026-12-29
 Dai ritratti di D&D Alone e dalla foresta di Masters of Eternia: 6 ritratti su 17 da rifare perché la descrizione si perdeva per strada.
 - `service/fedelta.py`: soggetto in testa (età, sesso, specie), dettagli persi nella traduzione rimessi in coda e segnati nelle note; vale per illustrazioni e personaggi

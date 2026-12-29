@@ -45,11 +45,12 @@ _AZIONI = {
 # da quale vista ogni azione si capisce, e quindi ha la sagoma guida
 _DI_LATO = {"sinistra", "fronte_sinistra", "retro_sinistra"}
 # direzione dell'arma nei quattro momenti (0 = in basso, 90 = avanti): mai sopra la testa né sotto i piedi, così l'altezza resta quella del corpo
-_ARMA = {"attacco_arma": [-104, 128, 88, 48]}
+_ARMA = {"attacco_arma": [-104, 128, 88, 48], "colpito_arma": [52, 112, 100, 72], "sconfitta_arma": [68, 74, 82, 88]}
+_AZIONI.update(colpito_arma=_AZIONI["colpito"], sconfitta_arma=_AZIONI["sconfitta"])
 LUNGHEZZA_ARMA = .28
 # il momento in cui il colpo arriva, tra 0 (inizio) e 1 (fine)
 _IMPATTO = {"tiro": 2 / 3, "attacco": 2 / 3, "attacco_arma": 2 / 3, "attacco_distanza": 2 / 3, "magia": 2 / 3}
-_VISTE_AZIONI = {**{k: _DI_LATO for k in ("attacco", "attacco_arma", "magia", "colpito", "sconfitta")}, "tiro": {"sinistra", "fronte_sinistra", "retro_sinistra"}, "esultanza": {"fronte", "retro", "fronte_sinistra", "retro_sinistra"}}
+_VISTE_AZIONI = {**{k: _DI_LATO for k in ("attacco", "attacco_arma", "magia", "colpito", "colpito_arma", "sconfitta", "sconfitta_arma")}, "tiro": {"sinistra", "fronte_sinistra", "retro_sinistra"}, "esultanza": {"fronte", "retro", "fronte_sinistra", "retro_sinistra"}}
 ANGOLO_VISTA = {"fronte": 0, "fronte_sinistra": 45, "sinistra": 90, "retro_sinistra": 135, "retro": 180}
 
 
@@ -96,9 +97,9 @@ def _scheletro_azione(animazione: str, indice: int, totale: int) -> list[tuple[s
         return p + np.array([math.sin(a) * math.cos(o), math.sin(o) * lato, -math.cos(a) * math.cos(o)]) * lunghezza
 
     def disteso(stinco):       # in ginocchio il piede si stende a terra, sulla linea dello stinco
-        return 1 - min(1.0, max(0.0, (-stinco - 45) / 30)) if animazione == "sconfitta" else 1
+        return 1 - min(1.0, max(0.0, (-stinco - 45) / 30)) if animazione.startswith("sconfitta") else 1
     bacino = np.array([0.0, 0, 0]); collo = lungo(bacino, 180 - busto, 0.30); testa = lungo(collo, 180 - busto * .5, 0.11)
-    seg = [("busto", bacino + [0, 0, 0.02], collo - [0, 0, 0.05], 0.15, 170), ("testa", testa, testa, 0.135, 205)]
+    seg = [("busto", bacino + [0, 0, 0.02], collo - [0, 0, 0.05], 0.15, 170), ("testa", testa, testa, 0.135, 205), ("naso", testa + [.05, 0, 0], testa + [.082, 0, -.012], 0.03, 205)]       # il naso dice da che parte si guarda
     for lato, coscia, ginocchio, b, gomito, grigio in ((1, cv, gv, bv, ev, 215), (-1, cl, gl, bl, el, 120)):
         anca = bacino + [0, 0.055 * lato, 0]
         gin = lungo(anca, coscia, 0.24); cav = lungo(gin, coscia - ginocchio, 0.23)
@@ -262,3 +263,56 @@ def gambe_in_piu(f: Image.Image) -> bool:
         b = np.flatnonzero(np.diff(np.concatenate(([0], r.astype(int), [0]))))
         righe += int(((b[1::2] - b[::2]) >= minimo).sum() >= 3)
     return righe >= H * 0.035
+
+
+def orienta_sagoma(frames: list[Image.Image], animazione: str, vista: str) -> tuple[list[Image.Image], list[int]]:
+    """Azioni di lato: un fotogramma si specchia solo se così ricalca meglio la sua sagoma. Luci e ombre del viso ingannano con elmi,
+    cappucci e teste calve. Restituisce anche gli indici specchiati."""
+    def maschere(f, h=160):          # allineata sul centro della figura e sul busto: un'arma tesa sposta il primo ma non il secondo
+        a = f.getchannel("A").resize((max(1, round(f.width * h / f.height)), h)); xs = np.nonzero(np.asarray(a)[int(h * .02):int(h * .45)] > 100)[1]
+        for centro in (a.width // 2, int(np.median(xs)) if len(xs) else a.width // 2):
+            q = Image.new("L", (500, h)); q.paste(a, (250 - centro, 0)); yield np.asarray(q) > 100
+    out, girati = [], []
+    for i, f in enumerate(frames):
+        altro = f.transpose(Image.FLIP_LEFT_RIGHT)
+        guida, dritta, specchio = (list(maschere(x)) for x in (manichino(animazione, vista, i, len(frames), 200), f, altro))
+        d = [float((g & s).sum() / max(1, (g | s).sum()) - (g & m).sum() / max(1, (g | m).sum())) for g, m, s in zip(guida, dritta, specchio)]
+        viso = _verso_viso(f, _altezza_testa(f, animazione, vista, i, len(frames))) if vista == "sinistra" else None
+        if min(d) > .05 or (max(d) >= -.05 and (viso > .13 if viso is not None else sum(d) / 2 > .05)):          # misure discordi: decide il viso
+            f = altro; girati.append(i)
+        out.append(f)
+    return out, girati
+
+
+def _altezza_testa(f: Image.Image, animazione: str, vista: str, i: int, n: int) -> float:
+    """Altezza che la figura avrebbe in piedi: in ginocchio la testa occupa una parte più grande del disegno."""
+    return f.height * manichino("camminata", vista, 1, 4, 240).height / manichino(animazione, vista, i, n, 240).height
+
+
+def _verso_viso(f: Image.Image, h: float) -> float | None:
+    """Dove sta la pelle del viso nella testa: negativo a sinistra, positivo a destra; None se non se ne vede."""
+    a = np.asarray(f.convert("RGBA")).astype(int); r, g, b, al = (a[..., k] for k in range(4)); xs = np.flatnonzero((al[:int(h * .10)] > 128).any(0))
+    if not len(xs):
+        return None
+    x0, x1 = int(xs.min()), int(xs.max()) + 1
+    p = ((al > 128) & (r > 90) & (r > g * 1.1) & (g > b * 1.03) & (r - b > 25) & (g > r * .5))[:int(h * .17), x0:x1]
+    return float(np.nonzero(p)[1].mean() / (x1 - x0) - .5) if p.sum() > h * h * .0006 else None
+
+
+def viso_al_contrario(frames: list[Image.Image], animazione: str, vista: str) -> list[int]:
+    """Di profilo verso sinistra la pelle del viso sta a sinistra nella testa: qui sta chiaramente a destra."""
+    v = [_verso_viso(f, _altezza_testa(f, animazione, vista, i, len(frames))) for i, f in enumerate(frames)]
+    return [i for i, x in enumerate(v) if x is not None and x > .13]
+
+
+def testa_diversa(frames: list[Image.Image], rif: Image.Image, animazione: str, vista: str, soglia: float = 75) -> list[int]:
+    """La cima della testa (capelli, elmo, cappuccio) ha lo stesso colore da ogni lato: se cambia, il modello ha ricopiato la testa liscia della sagoma."""
+    def cima(f, h):
+        a = np.asarray(f.convert("RGBA")).astype(float); y0 = int(np.flatnonzero((a[..., 3] > 128).any(1))[0]); t = a[y0 + int(h * .012):y0 + int(h * .05)]; m = t[..., 3] > 200
+        return np.median(t[m][:, :3], 0) if m.sum() >= 8 else None
+    base = cima(rif, rif.height); out = []
+    for i, f in enumerate(frames):
+        c = cima(f, _altezza_testa(f, animazione, vista, i, len(frames)))
+        if base is not None and c is not None and float(np.linalg.norm(c - base)) > soglia:
+            out.append(i)
+    return out

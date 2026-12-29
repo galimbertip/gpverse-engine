@@ -57,7 +57,7 @@ def vestito(anim, vista, i):
 
     from service.pose import ANGOLO_VISTA, _scheletro_di
     a, k = math.radians(ANGOLO_VISTA[vista]), 460; im = Image.new("RGBA", (920, 920)); d = ImageDraw.Draw(im)
-    col = {"busto": (240, 240, 240), "braccio": (240, 240, 240), "avambraccio": (226, 178, 146), "testa": (226, 178, 146), "coscia": (25, 25, 30), "stinco": (25, 25, 30), "piede": (110, 60, 30), "arma": (150, 155, 165)}
+    col = {"busto": (240, 240, 240), "braccio": (240, 240, 240), "avambraccio": (226, 178, 146), "testa": (226, 178, 146), "coscia": (25, 25, 30), "stinco": (25, 25, 30), "piede": (110, 60, 30), "arma": (150, 155, 165), "naso": (226, 178, 146)}
 
     def s(p):
         return 460 + (-p[0] * math.sin(a) + p[1] * math.cos(a)) * k, 460 - p[2] * k, p[0] * math.cos(a) + p[1] * math.sin(a)
@@ -68,14 +68,28 @@ def vestito(anim, vista, i):
 
 
 @pytest.mark.parametrize("vista", ["sinistra", "fronte_sinistra", "retro_sinistra"])
-@pytest.mark.parametrize("anim", ["attacco", "attacco_arma", "magia", "colpito", "sconfitta", "tiro"])
+@pytest.mark.parametrize("anim", ["attacco", "attacco_arma", "magia", "colpito", "colpito_arma", "sconfitta", "sconfitta_arma", "tiro"])
 def test_pose_giuste_non_si_rifanno(anim, vista):
     from service.imaging import fotogrammi_frontali, fotogrammi_incoerenti
     from service.pose import larghezze_attese
     from service.ritocchi import colori_estranei
     fr = [vestito(anim, vista, i) for i in range(4)]; rif = vestito("camminata", "fronte", 1); guide = [manichino(anim, vista, i, 4, 240) for i in range(4)]
-    assert fotogrammi_frontali(fr, guide) == [] and not any(map(gambe_in_piu, fr[:2] if anim == "sconfitta" else fr)) and colori_estranei(fr) == []
-    assert fotogrammi_incoerenti(fr, rif, soglia=999 if anim == "sconfitta" else 60, attese=larghezze_attese(anim, vista, 4), controlla_forma=anim != "attacco_arma") == []
+    assert fotogrammi_frontali(fr, guide) == [] and not any(map(gambe_in_piu, fr[:2] if anim.startswith("sconfitta") else fr)) and colori_estranei(fr) == []
+    assert fotogrammi_incoerenti(fr, rif, soglia=999 if anim.startswith("sconfitta") else 60, attese=larghezze_attese(anim, vista, 4), controlla_forma=not anim.endswith("_arma")) == []
+
+
+def test_controlli_sui_disegni_veri():
+    """Il soldato della prima prova vera: girato nel primo colpo, con la testa liscia della sagoma quando viene colpito."""
+    from PIL import ImageOps
+
+    from service.imaging import ritaglia
+    from service.pose import orienta_sagoma, testa_diversa, viso_al_contrario
+    im = Image.open(Path(__file__).parent / "dati" / "soldato_combattimento.png").convert("RGBA"); rif = ritaglia(Image.open(Path(__file__).parent / "dati" / "soldato_riferimento.png").convert("RGBA"))
+    for r, (anim, viso, testa) in enumerate([("attacco_arma", [0], []), ("colpito_arma", [], [1, 2, 3]), ("sconfitta_arma", [], [])]):
+        fr = [ritaglia(im.crop((i * 256, r * 256, i * 256 + 256, r * 256 + 256))) for i in range(4)]
+        o, g = orienta_sagoma(fr, anim, "sinistra")
+        assert g == [] and viso_al_contrario(o, anim, "sinistra") == viso and testa_diversa(o, rif, anim, "sinistra") == testa, anim
+        assert orienta_sagoma([ImageOps.mirror(f) for f in fr], anim, "sinistra")[1] == ([0, 1, 3] if anim == "colpito_arma" else [0, 1, 2, 3]), anim        # il terzo colpito è una copia del secondo, non un disegno
 
 
 def _illustra(tmp_path, monkeypatch, risposta, **k):
@@ -110,6 +124,7 @@ def test_bordo_di_carta():
 
 def test_attacco_secondo_l_arma():
     assert [azione_per("attacco", d) for d in ("cavaliere con la spada", "elfo con arco e frecce", "pugile", "cavaliere disarmato, fodero della spada vuoto")] == ["attacco_arma", "attacco_distanza", "attacco", "attacco"]
+    assert azione_per("colpito", "cavaliere con la spada") == "colpito_arma" and azione_per("sconfitta", "elfo con arco") == "sconfitta"
     assert azione_per("camminata", "cavaliere con la spada") == "camminata"
     assert [impatto(a, 4) for a in ("attacco", "magia", "colpito", "corsa")] == [2, 2, None, None]
 
@@ -124,7 +139,7 @@ def test_sagome_di_combattimento(anim):
         assert m[3].height < m[0].height * .75
 
 
-@pytest.mark.parametrize("anim, descr, variante", [("attacco", "cavaliere con la spada", "attacco_arma"), ("attacco", "pugile", None), ("magia", "maga con mantello", None), ("colpito", "cavaliere", None), ("sconfitta", "cavaliere", None)])
+@pytest.mark.parametrize("anim, descr, variante", [("attacco", "cavaliere con la spada", "attacco_arma"), ("attacco", "pugile", None), ("magia", "maga con mantello", None), ("colpito", "cavaliere", None), ("sconfitta", "cavaliere", None), ("colpito", "cavaliere con la spada", "colpito_arma"), ("sconfitta", "cavaliere con la spada", "sconfitta_arma")])
 def test_combattimento_intero(tmp_path, monkeypatch, anim, descr, variante):
     monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = CopiaPose()
     req = RichiestaPersonaggio(descrizione=descr, animazione=anim, solo_vista="lato", fotogrammi=4, seed=3)

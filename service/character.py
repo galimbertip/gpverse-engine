@@ -26,7 +26,7 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi, solo_figura
-from .pose import impatto, larghezze_attese, manichino, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
+from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
 from .ritocchi import barba_mancante, numero_ritrovato, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .fedelta import completa
@@ -231,10 +231,26 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         # di fronte e di spalle, con le sagome, basta un disegno buono: le altre pose si ricavano da quello (passo_frontale)
         ricavabile = guidata and ripete(anim) and nome in ("fronte", "retro") and req.fotogrammi % 2 == 0
 
+        # azioni di lato: il verso lo decide la sagoma, prima di ogni altro controllo
+        azione_di_lato = guidata and nome == "sinistra" and not ripete(anim)
+        specchiati = 0
+
+        def gira(fr):
+            nonlocal specchiati
+            if not azione_di_lato:
+                return fr
+            fr, g = orienta_sagoma(fr, anim, nome); specchiati += len(g)
+            return fr
+        frames = gira(frames)
+
         def anomali(fr):
-            strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba, soglia=999 if anim == "sconfitta" else 60, attese=larghezze_attese(anim, nome, req.fotogrammi) if guidata else None, controlla_forma=anim != "attacco_arma"))
+            strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba, soglia=999 if anim.startswith("sconfitta") else 60, attese=larghezze_attese(anim, nome, req.fotogrammi) if guidata else None, controlla_forma=not anim.endswith("_arma")))
             if guidata:
-                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f) and not (anim == "sconfitta" and i >= len(fr) / 2)} | set(fotogrammi_uguali(fr, anim, nome)) | set(colori_estranei(fr))
+                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f) and not (anim.startswith("sconfitta") and i >= len(fr) / 2)} | set(fotogrammi_uguali(fr, anim, nome)) | set(colori_estranei(fr))
+                if not ripete(anim) and anim != "esultanza":            # a braccia alzate in cima ci sono le mani
+                    strani |= set(testa_diversa(fr, rif_rgba, anim, nome))
+                if azione_di_lato:
+                    strani |= set(viso_al_contrario(fr, anim, nome))
                 if nome == "fronte" and not ricavabile:
                     strani |= set(barba_mancante(fr, rif_rgba))
             return sorted(strani)
@@ -259,7 +275,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA:
             r2 = rifai(prompts_righe[nome], _riga_w(len(frames), anim), seed + 50, refs_riga, f"riga_{nome}_rifatta.jpg")
             if r2 is not None:
-                nuovi = pulisci(separa_fotogrammi(r2, len(frames))[0])
+                nuovi = gira(pulisci(separa_fotogrammi(r2, len(frames))[0]))
                 if len(anomali(nuovi)) < len(sbagliati):
                     frames = nuovi; info_rif["riga"] = "rifatta"
                 sbagliati = anomali(frames)
@@ -274,6 +290,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             if r1 is None and not buoni:
                 info_rif[str(i)] = "lasciato (limite di rifacimenti o quota)"; continue
             nuovo = pulisci([ritaglia(r1)])[0] if r1 is not None else None
+            if nuovo is not None:
+                nuovo = gira(frames[:i] + [nuovo] + frames[i + 1:])[i]
             if nuovo is not None and not altra_persona(nuovo, [frames[k] for k in buoni]) and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
             elif not buoni:
@@ -293,7 +311,9 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             frames = stessa_misura([ritaglia(f) for f in frames], anim, nome)
             if not ripete(anim):               # una posa copiata tiene la misura dell'originale
                 frames = [frames[copie[i]].copy() if i in copie else f for i, f in enumerate(frames)]
-        if nome in GUARDA_A_SINISTRA:
+        if azione_di_lato:
+            info_dir["fotogrammi_specchiati"] = specchiati
+        elif nome in GUARDA_A_SINISTRA:
             frames, d = orienta_profilo(frames)
             info_dir.update(d)
         if guidata and nome in ("sinistra", "fronte_sinistra", "retro_sinistra"):
