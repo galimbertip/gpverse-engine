@@ -27,7 +27,7 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi, solo_figura
-from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, altezza_in_piedi, posa_sbagliata, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
+from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, altezza_in_piedi, posa_sbagliata, arma_doppia, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
 from .ritocchi import barba_mancante, numero_ritrovato, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .fedelta import completa
@@ -268,17 +268,23 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             return fr
         frames = gira(frames)
 
-        def anomali(fr):
-            strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba, soglia=999 if anim.startswith("sconfitta") else 60, attese=larghezze_attese(anim, nome, req.fotogrammi) if guidata else None, controlla_forma=not anim.endswith("_arma")))
+        def difetti(fr):
+            """Quanti controlli non passa ogni fotogramma."""
+            liste = [rileva_dir(fr), fotogrammi_incoerenti(fr, rif_rgba, soglia=999 if anim.startswith("sconfitta") else 60, attese=larghezze_attese(anim, nome, req.fotogrammi) if guidata else None, controlla_forma=not anim.endswith("_arma"))]
             if guidata:
-                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f) and not (anim.startswith("sconfitta") and i >= len(fr) / 2)} | set(fotogrammi_uguali(fr, anim, nome)) | set(colori_estranei(fr, rif=rif_rgba if anim in COMBATTIMENTO else None))
+                armata = anim.endswith("_arma")
+                liste += [[i for i, f in enumerate(fr) if gambe_in_piu(f, armata) and not (anim.startswith("sconfitta") and i >= len(fr) / 2)], fotogrammi_uguali(fr, anim, nome),
+                          colori_estranei(fr, rif=rif_rgba if anim in COMBATTIMENTO else None), [i for i, f in enumerate(fr) if armata and arma_doppia(f)]]
                 if not ripete(anim) and anim != "esultanza":            # a braccia alzate in cima ci sono le mani
-                    strani |= set(testa_diversa(fr, rif_rgba, anim, nome))
+                    liste.append(testa_diversa(fr, rif_rgba, anim, nome))
                 if azione_di_lato:
-                    strani |= set(viso_al_contrario(fr, anim, nome)) | set(posa_sbagliata(fr, anim, nome))
+                    liste += [viso_al_contrario(fr, anim, nome), posa_sbagliata(fr, anim, nome)]
                 if nome == "fronte" and not ricavabile:
-                    strani |= set(barba_mancante(fr, rif_rgba))
-            return sorted(strani)
+                    liste.append(barba_mancante(fr, rif_rgba))
+            return [sum(i in x for x in liste) for i in range(len(fr))]
+
+        def anomali(fr):
+            return [i for i, n in enumerate(difetti(fr)) if n]
 
         def rifai(prompt, w, s, refs, nome_file):
             nonlocal neuroni
@@ -297,7 +303,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
 
         info_rif, copie = {}, {}
         sbagliati = anomali(frames)
-        if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA and not singole:
+        if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA and not (azione_di_lato and anim in COMBATTIMENTO):      # lì le pose rifatte una per volta riescono molto meglio
             r2 = rifai(prompts_righe[nome], _riga_w(len(frames), anim), seed + 50, refs_riga, f"riga_{nome}_rifatta.jpg")
             if r2 is not None:
                 nuovi = gira(pulisci(separa_fotogrammi(r2, len(frames))[0]))
@@ -322,6 +328,10 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
                 if azione_di_lato:
                     buoni.append(i)
+            elif azione_di_lato and anim in COMBATTIMENTO:      # un'azione con pose ripetute sembra ferma: meglio il disegno con meno difetti, dichiarato
+                if nuovo is not None and difetti(frames[:i] + [nuovo] + frames[i + 1:])[i] + altra_persona(nuovo, [frames[k] for k in buoni], alte) < difetti(frames)[i]:
+                    frames[i] = nuovo
+                info_rif[str(i)] = "incerto: tenuto il disegno con meno difetti"
             elif not buoni:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono da copiare)"
             else:  # ancora sbagliato: copio la stessa fase del passo con l'altra gamba (a metà ciclo)
@@ -331,7 +341,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 j = j if j in buoni else buoni[0]
                 frames[i] = frames[j].copy(); copie[i] = j; info_rif[str(i)] = f"copiato dal fotogramma {j}"
         info_dir = {"fotogrammi_corretti": info_rif}
-        da_rivedere[nome] = sorted(int(k) for k, v in info_rif.items() if v.startswith(("copiato", "lasciato"))) if not ricavabile and not ripete(anim) else []
+        da_rivedere[nome] = sorted(int(k) for k, v in info_rif.items() if v.startswith(("copiato", "lasciato", "incerto"))) if not ricavabile and not ripete(anim) else []
         if ricavabile:
             frames = [ritaglia(f) for f in frames]
             frames, passo = passo_frontale(frames, rif_rgba, anim, nome, set(anomali(frames)) | set(capelli_diversi(frames)))

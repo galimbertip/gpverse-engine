@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 # (fase del passo, angolo della coscia in avanti, piega del ginocchio) per UNA gamba; l'altra è mezzo ciclo più avanti
 _PASSI = {
@@ -29,8 +29,8 @@ _AZIONI = {
     # guardia con il pugno al fianco, passo, pugno a braccio teso in affondo, ritorno in guardia
     "attacco": [(2, -20, 14, 24, 20, -58, 122, 42, 100, 0, 0), (10, -26, 16, 34, 32, -14, 100, 34, 100, 0, 0),
                 (16, -36, 6, 46, 44, 86, 3, -28, 108, 0, 0), (5, -20, 14, 26, 24, 36, 92, 44, 92, 0, 0)],
-    # arma tirata indietro, oscillazione, affondo, arma bassa davanti
-    "attacco_arma": [(-6, -14, 16, 20, 18, -72, 26, 30, 70, 0, 0), (8, -26, 16, 34, 32, 20, 52, 0, 60, 0, 0),
+    # gomito indietro con l'arma già puntata avanti (tirata dietro la schiena il modello aggiungeva un terzo braccio), oscillazione, affondo, arma bassa davanti
+    "attacco_arma": [(-8, -14, 16, 20, 18, -52, 128, -14, 16, 0, 0), (8, -26, 16, 34, 32, 20, 52, 0, 60, 0, 0),
                      (16, -36, 6, 46, 44, 84, 4, -34, 40, 0, 0), (18, -30, 10, 42, 40, 34, 14, -24, 40, 0, 0)],
     # mani raccolte al petto, tirate indietro, palmi in avanti a braccia tese, si rilassa
     "magia": [(0, -8, 10, 12, 14, 18, 118, 26, 112, 0, 0), (-8, -12, 12, 16, 20, -48, 112, -36, 112, 0, 0),
@@ -45,8 +45,10 @@ _AZIONI = {
 # da quale vista ogni azione si capisce, e quindi ha la sagoma guida
 _DI_LATO = {"sinistra", "fronte_sinistra", "retro_sinistra"}
 # direzione dell'arma nei quattro momenti (0 = in basso, 90 = avanti): mai sopra la testa né sotto i piedi, così l'altezza resta quella del corpo
-_ARMA = {"attacco_arma": [-104, 128, 88, 48], "colpito_arma": [52, 112, 100, 72], "sconfitta_arma": [68, 74, 82, 88]}
-_AZIONI.update(colpito_arma=_AZIONI["colpito"], sconfitta_arma=_AZIONI["sconfitta"])
+_ARMA = {"attacco_arma": [104, 128, 88, 48], "colpito_arma": [122, 126, 118, 112], "sconfitta_arma": [68, 74, 82, 88]}
+# con l'arma: la tiene davanti la mano vicina, l'altro braccio resta indietro. Due braccia tese in avanti il modello le disegna come due spade
+_AZIONI.update(colpito_arma=[(-4, 4, 8, -8, 10, 22, 58, -10, 14, 0, 0), (-24, 26, 14, -18, 16, 52, 38, -22, 12, 0, 0),
+                             (-14, 12, 24, -30, 10, 34, 52, -18, 14, 0, 0), (6, 14, 28, -14, 18, 12, 66, -8, 16, 0, 0)], sconfitta_arma=_AZIONI["sconfitta"])
 LUNGHEZZA_ARMA = .28
 # il momento in cui il colpo arriva, tra 0 (inizio) e 1 (fine)
 _IMPATTO = {"tiro": 2 / 3, "attacco": 2 / 3, "attacco_arma": 2 / 3, "attacco_distanza": 2 / 3, "magia": 2 / 3}
@@ -250,9 +252,36 @@ def fotogrammi_uguali(frames: list[Image.Image], animazione: str, vista: str) ->
     return sorted(out)
 
 
-def gambe_in_piu(f: Image.Image) -> bool:
-    """Tre o più gambe: all'altezza degli stinchi la sagoma si divide in almeno tre pezzi, per un buon tratto."""
+def _lame(f: Image.Image) -> tuple[list[tuple], np.ndarray]:
+    """Pezzi di metallo lunghi e stretti (lama, asta): centro, direzione, lunghezza e larghezza su una figura alta 400, più la loro maschera."""
+    h = 400; g = f.resize((max(1, round(f.width * h / f.height)), h), Image.LANCZOS); c = np.asarray(g.convert("RGB").convert("HSV")).astype(int)
+    metallo = (np.asarray(g.getchannel("A")) > 200) & (c[..., 1] < 70) & (c[..., 2] > 105) & (c[..., 2] < 245)
+    im = Image.fromarray((metallo * 100).astype(np.uint8)); trovate, maschera = [], np.zeros(metallo.shape, bool)
+    for y, x in zip(*np.nonzero(metallo[::3, ::3])):
+        p = (int(x) * 3, int(y) * 3)
+        if im.getpixel(p) != 100:
+            continue
+        ImageDraw.floodfill(im, p, 200); pezzo = np.asarray(im) == 200; im.paste(1, mask=Image.fromarray(pezzo))
+        q = np.argwhere(pezzo)[:, ::-1].astype(float)
+        if len(q) < 60:
+            continue
+        m = q.mean(0); d = np.linalg.eigh(np.cov((q - m).T))[1][:, 1]; lungo = float(np.ptp((q - m) @ d)); largo = len(q) / max(1, lungo)
+        if lungo > 36 and lungo > largo * 4.5:
+            trovate.append((m, d, lungo, largo)); maschera |= pezzo
+    return trovate, maschera
+
+
+def arma_doppia(f: Image.Image) -> bool:
+    """Due lame lunghe che non sono sulla stessa retta: il modello ha disegnato la sua spada e anche quella della sagoma."""
+    v = [x for x in _lame(f)[0] if x[2] >= 88 and 8 <= x[3] <= 17]
+    return any(abs(a[1] @ b[1]) < .95 or abs((b[0] - a[0]) @ np.array([-a[1][1], a[1][0]])) >= 18 for i, a in enumerate(v) for b in v[i + 1:])
+
+
+def gambe_in_piu(f: Image.Image, arma: bool = False) -> bool:
+    """Tre o più gambe: all'altezza degli stinchi la sagoma si divide in almeno tre pezzi, per un buon tratto. Con `arma` la lama abbassata non conta."""
     a = np.array(f.getchannel("A")) > 100
+    if arma:                             # con un margine per il contorno scuro della lama
+        a &= ~(np.asarray(Image.fromarray((_lame(f)[1] * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(13)).resize(f.size)) > 100)
     ys = np.nonzero(a.any(1))[0]
     if not len(ys):
         return False
@@ -305,8 +334,8 @@ def viso_al_contrario(frames: list[Image.Image], animazione: str, vista: str) ->
     return [i for i, x in enumerate(v) if x is not None and x > .13]
 
 
-def posa_sbagliata(frames: list[Image.Image], animazione: str, vista: str, minimo: float = .45) -> list[int]:
-    """Fotogrammi che non seguono la loro sagoma (il personaggio è rimasto fermo). Sui disegni veri: giusti da 0,55 in su, sbagliati sotto 0,42."""
+def posa_sbagliata(frames: list[Image.Image], animazione: str, vista: str, minimo: float = .42) -> list[int]:
+    """Fotogrammi che non seguono la loro sagoma (il personaggio è rimasto fermo). Sui disegni veri: giusti da 0,44 in su, il personaggio rimasto fermo sotto 0,41."""
     def m(f, h=160):                 # allineati sul busto
         a = np.asarray(f.getchannel("A").resize((max(1, round(f.width * h / f.height)), h))) > 100; xs = np.nonzero(a[int(h * .02):int(h * .45)])[1]
         q = np.zeros((h, 2000), bool); c = 1000 - (int(np.median(xs)) if len(xs) else a.shape[1] // 2); q[:, c:c + a.shape[1]] = a[:, :900]

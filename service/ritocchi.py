@@ -173,11 +173,11 @@ def altra_persona(nuovo: Image.Image, altri: list[Image.Image], altezze: list[fl
     return abs(_barba(nuovo) - float(np.median([_barba(f) for f in altri]))) > 0.10 or 0 in capelli_diversi([nuovo, *altri])
 
 
-def colori_estranei(frames: list[Image.Image], minimo: float = 0.006, rif: Image.Image | None = None) -> list[int]:
+def colori_estranei(frames: list[Image.Image], minimo: float = 0.006, rif: Image.Image | None = None, tinte: int = 0) -> list[int]:
     """Fotogrammi con una macchia di colore vivo che nel resto della riga non c'è (un pezzo di braccio arancione sulla maglia).
     Con `rif`, nelle azioni, si guardano macchie più grandi e un colore che il personaggio ha già non è estraneo: un'altra posa scopre altre parti."""
     if rif is not None:
-        n = len(frames); return [i for i in colori_estranei([*frames, rif], .02) if i < n]
+        n = len(frames); return [i for i in colori_estranei([*frames, rif], .02, tinte=12) if i < n]
     if len(frames) < 3:
         return []
     quote = []
@@ -188,7 +188,9 @@ def colori_estranei(frames: list[Image.Image], minimo: float = 0.006, rif: Image
         q = np.bincount(vivi, minlength=256) / max(1, len(h))
         quote.append(np.convolve(np.concatenate([q[-2:], q, q[:2]]), np.ones(5), "valid"))
     q = np.array(quote)
-    return [i for i in range(len(q)) if ((q[i] > minimo) & (np.delete(q, i, 0).max(0) < q[i] * 0.2)).any()]
+    # `tinte`: anche una tinta vicina vale come già vista (lo stesso rosso appena più chiaro non è un colore nuovo)
+    vicine = np.max([np.roll(q, k, 1) for k in range(-tinte, tinte + 1)], 0)
+    return [i for i in range(len(q)) if ((q[i] > minimo) & (np.delete(vicine, i, 0).max(0) < q[i] * 0.2)).any()]
 
 
 # ---- passo completo -------------------------------------------------------------------------

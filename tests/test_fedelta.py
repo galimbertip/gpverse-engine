@@ -79,17 +79,17 @@ def test_pose_giuste_non_si_rifanno(anim, vista):
 
 
 def test_controlli_sui_disegni_veri():
-    """Il soldato della prima prova vera: girato nel primo colpo, con la testa liscia della sagoma quando viene colpito."""
+    """Il soldato della prima prova vera: girato nel primo colpo (e quindi da specchiare), con la testa liscia della sagoma quando viene colpito."""
     from PIL import ImageOps
 
     from service.imaging import ritaglia
     from service.pose import orienta_sagoma, testa_diversa, viso_al_contrario
     im = Image.open(Path(__file__).parent / "dati" / "soldato_combattimento.png").convert("RGBA"); rif = ritaglia(Image.open(Path(__file__).parent / "dati" / "soldato_riferimento.png").convert("RGBA"))
-    for r, (anim, viso, testa) in enumerate([("attacco_arma", [0], []), ("colpito_arma", [], [1, 2, 3]), ("sconfitta_arma", [], [])]):
+    for r, (anim, girati, testa) in enumerate([("attacco_arma", [0], []), ("colpito_arma", [], [1, 2, 3]), ("sconfitta_arma", [], [])]):
         fr = [ritaglia(im.crop((i * 256, r * 256, i * 256 + 256, r * 256 + 256))) for i in range(4)]
         o, g = orienta_sagoma(fr, anim, "sinistra")
-        assert g == [] and viso_al_contrario(o, anim, "sinistra") == viso and testa_diversa(o, rif, anim, "sinistra") == testa, anim
-        assert orienta_sagoma([ImageOps.mirror(f) for f in fr], anim, "sinistra")[1] == ([0, 1, 3] if anim == "colpito_arma" else [0, 1, 2, 3]), anim        # il terzo colpito è una copia del secondo, non un disegno
+        assert g == girati and viso_al_contrario(o, anim, "sinistra") == [] and testa_diversa(o, rif, anim, "sinistra") == testa, anim
+        assert orienta_sagoma([ImageOps.mirror(f) for f in fr], anim, "sinistra")[1] == {"colpito_arma": [0, 1, 3], "attacco_arma": [1, 2, 3]}.get(anim, [0, 1, 2, 3]), anim        # il terzo colpito è una copia del secondo, non un disegno
 
 
 def _illustra(tmp_path, monkeypatch, risposta, **k):
@@ -163,18 +163,19 @@ class Rigioca:
         from service.providers.base import ImmagineGenerata
         from service.quota import costo_klein4b
         nome = "riga_sinistra_0" if seed == 1302 else "riga_sinistra_rifatta" if seed == 1352 else f"rifatto_sinistra_{seed - 1402}"
-        self.chiamate.append(nome); im = Image.open(Path(__file__).parent / "dati" / f"vero_{self.anim}_{nome}.jpg").convert("RGB").resize((w, h), Image.LANCZOS)
+        self.chiamate.append(nome); nome = nome.replace("rifatto_sinistra_0", "rifatto_sinistra_1") if self.anim == "sconfitta" else nome      # quella prima posa non era mai stata rifatta
+        im = Image.open(Path(__file__).parent / "dati" / f"vero_{self.anim}_{nome}.jpg").convert("RGB").resize((w, h), Image.LANCZOS)
         return ImmagineGenerata(im, "vero", seed, prompt, w, h, costo_klein4b(w, h, [(375, 500)] * 2))
 
 
-@pytest.mark.parametrize("anim, rifatti", [("attacco", {"0"}), ("sconfitta", {"2", "3"})])
+@pytest.mark.parametrize("anim, rifatti", [("attacco", set()), ("sconfitta", {"2", "3"})])
 def test_i_disegni_buoni_non_si_buttano(tmp_path, monkeypatch, anim, rifatti):
     monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = Rigioca(anim)
     req = RichiestaPersonaggio(descrizione="soldato con barba, elmo e spada", animazione=anim, solo_vista="lato", fotogrammi=4, seed=1302, cella=256, personaggio=str(Path(__file__).parent / "dati" / "soldato_riferimento.png"))
     r = ch.generate_character(req, fornitore=f, cartella=tmp_path)
     c = json.loads(Path(r.json_dati.percorso).read_text())["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_corretti"]
     assert rifatti <= {k for k, v in c.items() if v == "rigenerato"} and not any(v.startswith("copiato") for v in c.values()), (c, f.chiamate)
-    assert r.metadati["animazione"]["da_rivedere"] == {}
+    assert set(r.metadati["animazione"]["da_rivedere"].get("sinistra", [])) <= {0} and "riga_sinistra_rifatta" not in f.chiamate
 
 
 def test_qualita_alta(tmp_path, monkeypatch):
@@ -183,3 +184,41 @@ def test_qualita_alta(tmp_path, monkeypatch):
     a, b = (ch.generate_character(req, fornitore=f, cartella=tmp_path) for _ in range(2))
     assert len(f.chiamate) == 10 and a.id != b.id and a.metadati["animazione"]["da_rivedere"] == {} and a.metadati["generazione"]["neuroni"] <= ch.stima_neuroni(req)
     assert ch._pose_singole(RichiestaPersonaggio(descrizione="un uomo", animazione="corsa", qualita="alta")) is False
+
+
+class RigiocaAlta(Rigioca):
+    """I disegni veri della prova in qualità alta: quattro pose d'attacco giuste."""
+    def genera(self, prompt, w, h, seed, riferimenti=None):
+        from service.providers.base import ImmagineGenerata
+        from service.quota import costo_klein4b
+        nome = f"posa_sinistra_{seed - 1303}" if seed < 1400 else f"rifatto_sinistra_{seed - 1403}"
+        self.chiamate.append(nome); im = Image.open(Path(__file__).parent / "dati" / f"alta_{self.anim}_{nome}.jpg").convert("RGB").resize((w, h), Image.LANCZOS)
+        return ImmagineGenerata(im, "vero", seed, prompt, w, h, costo_klein4b(w, h, [(375, 500)] * 2))
+
+
+def test_attacco_in_alta_qualita_non_si_tocca(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = RigiocaAlta("attacco")
+    req = RichiestaPersonaggio(descrizione="soldato con barba, elmo e spada", animazione="attacco", solo_vista="lato", fotogrammi=4, seed=1303, cella=256, qualita="alta", personaggio=str(Path(__file__).parent / "dati" / "soldato_riferimento.png"))
+    r = ch.generate_character(req, fornitore=f, cartella=tmp_path)
+    c = json.loads(Path(r.json_dati.percorso).read_text())["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_corretti"]
+    assert set(c) <= {"0"} and set(f.chiamate) <= {f"posa_sinistra_{i}" for i in range(4)} | {"rifatto_sinistra_0"}, "la prima posa ha tre braccia e la sagoma è cambiata; le altre tre sono giuste"
+
+
+def test_arma_doppia_e_spada_bassa():
+    from service.imaging import ritaglia, scontorna
+    from service.pose import arma_doppia
+    fig = lambda n: ritaglia(scontorna(Image.open(Path(__file__).parent / "dati" / n).convert("RGB"), chiave=(0, 255, 0))[0])
+    assert arma_doppia(fig("alta_colpito_posa_sinistra_3.jpg"))
+    assert not any(arma_doppia(fig(f"alta_attacco_posa_sinistra_{i}.jpg")) for i in range(4))
+    bassa = fig("alta_attacco_posa_sinistra_3.jpg")
+    assert gambe_in_piu(bassa) and not gambe_in_piu(bassa, arma=True)
+
+
+def test_incerto_non_si_copia(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); monkeypatch.setattr(ch, "posa_sbagliata", lambda fr, a, v: [1])
+    req = RichiestaPersonaggio(descrizione="cavaliere con la spada", animazione="colpito", solo_vista="lato", fotogrammi=4, seed=3)
+    r = ch.generate_character(req, fornitore=CopiaPose(), cartella=tmp_path)
+    assert r.metadati["animazione"]["da_rivedere"] == {"sinistra": [1]}
+    foglio = Image.open(r.sprite_sheet.percorso); c = foglio.width // 4
+    celle = [foglio.crop((i * c, 0, i * c + c, foglio.height)).tobytes() for i in range(4)]
+    assert len(set(celle)) == 4

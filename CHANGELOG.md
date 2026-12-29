@@ -2,6 +2,16 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.13.3 — 2026-12-29
+Dalla prova in qualità alta: quattro pose d'attacco disegnate bene, due scartate per errore.
+- `gambe_in_piu`: la spada abbassata non è una terza gamba
+- `colori_estranei`: nelle azioni un rosso appena più chiaro non è un colore nuovo
+- `arma_doppia`: riconosce due lame nello stesso fotogramma
+- azioni di combattimento: un fotogramma incerto non si sostituisce più con una copia; resta il disegno con meno difetti, segnato in `da_rivedere`
+- azioni di combattimento: si rifanno subito le singole pose sbagliate, senza ridisegnare prima la riga intera
+- `attacco_arma`: caricamento con il gomito indietro e l'arma puntata avanti (con l'arma dietro la schiena spuntava un terzo braccio)
+- `colpito_arma`: arma davanti nella mano vicina e altro braccio indietro; il testo chiede una sola arma
+
 ## V.0.13.2 — 2026-12-29
 Dalla seconda prova del soldato: i fotogrammi rifatti uno per volta erano ottimi, ma un controllo li scartava.
 - `altra_persona` cercava la barba a una quota fissa: in ginocchio la testa è più grande e il disegno giusto veniva buttato

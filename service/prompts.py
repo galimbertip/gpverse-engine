@@ -22,7 +22,7 @@ MOMENTI = {
     "esultanza": ["crouching with both knees bent, arms low and open", "standing up on the toes, both arms raised high and wide",
                   "both arms raised high and wide, one knee lifted", "both feet down, both arms raised high and wide"],
     "attacco": ["fighting guard, one fist pulled back beside the ribs", "stepping forward, the fist starting to move", "lunging with the punching arm fully straight at shoulder height", "returning to fighting guard, both fists up"],
-    "attacco_arma": ["weapon pulled back behind the body, ready to strike", "weapon swinging forward past the body", "lunging with the arm straight and the weapon pointing forward", "weapon low in front after the strike"],
+    "attacco_arma": ["ready to thrust: the elbow pulled far back behind the ribs, the fist beside the waist, the weapon pointing forward, body leaning slightly back", "weapon swinging forward past the body", "lunging with the arm straight and the weapon pointing forward", "weapon low in front after the strike"],
     "attacco_distanza": ["raising the weapon", "aiming the weapon forward", "shooting, body pushed slightly back", "lowering the weapon"],
     "magia": ["both hands gathered close to the chest", "both hands drawn back beside the ribs", "both arms straight forward with open palms", "arms relaxing, elbows bent"],
     "colpito": ["flinching, shoulders tense", "thrown backwards, torso leaning back, arms flying forward", "staggering back, one foot behind", "regaining balance, knees slightly bent"],
@@ -90,7 +90,7 @@ ANIMAZIONI = {
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
     "attacco": ("punch attack animation", "guard with the fist pulled back beside the ribs, lunging step, impact with the punching arm fully straight at shoulder height, recovery back to guard; bare hands, no weapon, no motion lines, no impact effects"),
-    "attacco_arma": ("weapon attack animation", "wind-up with the weapon pulled back behind the body, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the face and the body keep looking in the same direction in every frame, also in the wind-up when only the weapon points behind the back; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
+    "attacco_arma": ("weapon attack animation", "wind-up with the elbow pulled back and the weapon pointing forward from beside the waist, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the face and the body keep looking in the same direction in every frame, also in the wind-up when only the weapon points behind the back; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
     "attacco_distanza": ("ranged attack animation", "raising the weapon, aiming, shooting with a small recoil, lowering the weapon; the same single weapon of image 0 in every frame, no projectile, no flash, no smoke, no motion lines"),
     "magia": ("spell casting animation", "gathering energy with both hands close to the chest, drawing both hands back, thrusting both open palms forward with straight arms, relaxing the arms; no glow, no particles, no magic effects, no motion lines"),
     "colpito": ("getting hit animation", "flinching, thrown backwards with the torso leaning back and the arms flying forward, staggering back, regaining balance; pained face, no blood, no stars, no motion lines"),
@@ -124,6 +124,10 @@ SFONDO = sfondo("verde")  # compatibilità
 for _a in ("colpito", "sconfitta"):          # chi ha una spada non la perde quando viene colpito o cade in ginocchio
     ANIMAZIONI[_a + "_arma"] = (ANIMAZIONI[_a][0], ANIMAZIONI[_a][1] + "; the same single weapon of image 0 stays in the same hand in every frame")
     MOMENTI[_a + "_arma"] = [m + ", weapon still in hand" for m in MOMENTI[_a]]
+MOMENTI["colpito_arma"] = ["flinching, shoulders tense, weapon held in front", "thrown backwards, torso leaning far back, weapon held in front, the other arm hanging behind the body",
+                           "staggering back, one foot behind, weapon held in front", "regaining balance, knees slightly bent, weapon held in front"]
+UNA_SOLA_ARMA = ("The dark stick of the mannequin is the weapon of image 0, gripped in the hand: draw it once, as that weapon, with the same size and direction. Exactly one weapon in the whole picture: "
+                 "nothing hanging at the belt, no scabbard, no second blade; the other hand is empty.")
 
 
 COLORI_COME_RIF = ("Clothing colors exactly as in image 0 in every frame: the same color of shirt, shorts, socks and shoes, never swapped, "
@@ -230,6 +234,7 @@ def prompt_fotogramma(descr_en: str, stile: str, palette: list[str] | None, vist
         f"The exact same character as in image 0 ({descr_en}), identical hairstyle and hair volume, drawn exactly from the same camera angle and in the same direction as the figure in image 1.",
         ("Image 1 is only a pose guide, a plain gray mannequin: copy exactly its pose, the same leg in front, the same bent knee, the same lifted foot, the same arms. "
          "Do not copy its look: no gray skin, no joints, no bald smooth head, no blank face: the head has the face, hair, beard and helmet or hat of image 0; the figure is the character of image 0, fully dressed. " + DUE_E_DUE) if manichino else "",
+        UNA_SOLA_ARMA if manichino and animazione.endswith("_arma") else "",
         numero_dietro(descr_en) if di_spalle else "",
         VESTITI_SENZA_MARCHI + ".", COLORI_COME_RIF,
         (f"Show one full-body pose: {momento(animazione, indice, totale)}. The space around the feet is empty: no ball, no object, no motion lines." if manichino and momento(animazione, indice, totale)
