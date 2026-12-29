@@ -21,7 +21,24 @@ MOMENTI = {
              "standing on one leg, the other leg almost straight and low in front of the body, on the same side the nose points to", "follow-through: standing on one leg, the other leg raised high and straight in front of the body, on the same side the nose points to; the back leans slightly backwards"],
     "esultanza": ["crouching with both knees bent, arms low and open", "standing up on the toes, both arms raised high and wide",
                   "both arms raised high and wide, one knee lifted", "both feet down, both arms raised high and wide"],
+    "attacco": ["fighting guard, one fist pulled back beside the ribs", "stepping forward, the fist starting to move", "lunging with the punching arm fully straight at shoulder height", "returning to fighting guard, both fists up"],
+    "attacco_arma": ["weapon pulled back behind the body, ready to strike", "weapon swinging forward past the body", "lunging with the arm straight and the weapon pointing forward", "weapon low in front after the strike"],
+    "attacco_distanza": ["raising the weapon", "aiming the weapon forward", "shooting, body pushed slightly back", "lowering the weapon"],
+    "magia": ["both hands gathered close to the chest", "both hands drawn back beside the ribs", "both arms straight forward with open palms", "arms relaxing, elbows bent"],
+    "colpito": ["flinching, shoulders tense", "thrown backwards, torso leaning back, arms flying forward", "staggering back, one foot behind", "regaining balance, knees slightly bent"],
+    "sconfitta": ["swaying with weak knees", "knees giving way, sinking down", "down on both knees, back straight", "down on both knees, head and torso bowed forward, arms hanging"],
 }
+
+
+_ARMA = re.compile(r"\b(spad(?:a|e|one)|sciabola|katana|ascia|accetta|martello|mazza|lancia|pugnale|coltello|bastone|falce|tridente|alabarda|swords?|sabre|saber|axe|hammer|mace|spear|dagger|knife|staff|scythe|trident|halberd)\b", re.I)
+_ARMA_DISTANZA = re.compile(r"\b(arco e frecce|arco|balestra|pistola|fucile|cannone|blaster|bow|crossbow|gun|pistol|rifle|cannon)\b", re.I)
+
+
+def azione_per(animazione: str, descrizione: str) -> str:
+    """L'attacco cambia con ciò che il personaggio ha in mano: pugno, arma da mischia o arma a distanza."""
+    if animazione != "attacco" or re.search(r"\b(disarmat[oa]|senza armi|unarmed|a mani nude|bare hands)\b", descrizione, re.I):
+        return animazione
+    return "attacco_distanza" if _ARMA_DISTANZA.search(descrizione) else "attacco_arma" if _ARMA.search(descrizione) else animazione
 
 
 def momento(animazione: str, indice: int, totale: int) -> str:
@@ -70,7 +87,12 @@ ANIMAZIONI = {
     "camminata": ("walk cycle", "consecutive phases of a natural walk: contact, passing, opposite contact, opposite passing; a clearly visible stride in every frame, legs alternating with one knee bent and one leg forward, arms swinging opposite to the legs, even when seen from the front or the back"),
     "corsa": ("run cycle", "consecutive phases of a fast run with arms pumping and alternating legs"),
     "salto": ("jump animation", "crouch, take-off, mid-air, landing"),
-    "attacco": ("attack animation", "wind-up, strike, follow-through, recovery"),
+    "attacco": ("punch attack animation", "guard with the fist pulled back beside the ribs, lunging step, impact with the punching arm fully straight at shoulder height, recovery back to guard; bare hands, no weapon, no motion lines, no impact effects"),
+    "attacco_arma": ("weapon attack animation", "wind-up with the weapon pulled back behind the body, weapon swinging forward, strike with the arm straight and the weapon pointing forward, follow-through with the weapon low in front; the same single weapon of image 0 in the same hand in every frame, no motion lines, no slash trails, no impact effects"),
+    "attacco_distanza": ("ranged attack animation", "raising the weapon, aiming, shooting with a small recoil, lowering the weapon; the same single weapon of image 0 in every frame, no projectile, no flash, no smoke, no motion lines"),
+    "magia": ("spell casting animation", "gathering energy with both hands close to the chest, drawing both hands back, thrusting both open palms forward with straight arms, relaxing the arms; no glow, no particles, no magic effects, no motion lines"),
+    "colpito": ("getting hit animation", "flinching, thrown backwards with the torso leaning back and the arms flying forward, staggering back, regaining balance; pained face, no blood, no stars, no motion lines"),
+    "sconfitta": ("defeat animation", "swaying with weak knees, knees giving way, down on both knees with a straight back, down on both knees with the head and torso bowed forward and the arms hanging; tired face, no blood, no motion lines"),
     "tiro": ("powerful forward leg-swing animation", "wind-up with the kicking leg swung far back and the knee bent, the kicking leg swinging down beside the planted leg, impact with the kicking leg straight in front, follow-through with the kicking leg high in front; the space around the feet is empty: no ball, no object, no motion lines"),
     "esultanza": ("celebration animation", "crouching before the jump, taking off with both arms raised, at the top of the jump with bent knees and both arms raised high and wide, landing with both arms still raised; big happy smile"),
 }
@@ -219,12 +241,20 @@ def calcio_non_americano(testo_it: str, testo_en: str) -> str:
     return re.sub(r"(?<!american )\bfootball(er)?\b", lambda m: "soccer player" if m.group(1) else "soccer", testo_en, flags=re.I)
 
 
+_NOTTE_COLORE = re.compile(r"\b(?:blu|azzurr[oaie]|ner[oaie]|viola)\s+(?:di\s+)?notte\b|\b(?:camicia|vestaglia) da notte\b", re.I)
+_INTERNI = re.compile(r"\b(stanza|camera|cameretta|biblioteca|locanda|taverna|cucina|laboratorio|officina|fucina|cantina|corridoio|spogliatoio|ufficio|salone|soggiorno|interno)\b", re.I)
+_ESTERNI = re.compile(r"\b(stadio|campo|campetto|cielo|bosco|foresta|strada|via|vicolo|piazza|città|spiaggia|mare|montagn[ae]|prato|parco|deserto|tetti?|finestr[ae]|luna|stelle|fuori|esterno|accampamento|rovine)\b", re.I)
+
+
 def ora_giusta(testo_it: str, testo_en: str) -> str:
     """Il modello di testo traduce "di sera" con "at sunset": se è chiesta la sera o la notte, il cielo deve essere scuro."""
+    testo_it = _NOTTE_COLORE.sub(" ", testo_it)          # "mantello blu notte" è un colore, non un'ora
     if not re.search(r"\b(sera|serale|serata|notte|notturn[oaie])\b", testo_it, re.I) or re.search(r"\b(tramonto|crepuscolo|alba|imbrunire)\b", testo_it, re.I):
         return testo_en
     t = re.sub(r"\b(sunset|sundown|dusk|twilight|golden hour|evening)\b", "night", testo_en, flags=re.I)
     t = re.sub(r"\b(?:in|during) the night\b|\bat the night\b", "at night", t, flags=re.I)
+    if _INTERNI.search(testo_it) and not _ESTERNI.search(testo_it):
+        return t                                          # in una stanza il cielo non si vede
     return t.rstrip(" .") + CIELO_NOTTURNO if "night sky" not in t.lower() else t
 
 
@@ -483,6 +513,7 @@ def prompt_simbolo(descr_en: str, stile: str, palette: list[str] | None, chiave:
 # ---- illustrazioni ----------------------------------------------------------------------------
 SISTEMA_TRADUZIONE_ILLUSTRAZIONE = (
     "You turn a scene description written in Italian into a short English visual description for an illustration. "
+    "Start with the main subject: age, sex, species or role; the framing and the light come last. "
     "Keep every concrete visual detail: who is there and how many, what each one is doing, looks, clothes and colors, place, time of day, weather, light, mood. "
     "In a soccer context 'pallone' is a soccer ball, 'porta' is a soccer goal, 'maglia' is a jersey, 'curva' is the stand full of fans. "
     "Leave out any title, caption or words to be written in the picture. Do not invent new characters or details. Answer with the description only, one line, no quotes, no preface."
@@ -493,13 +524,13 @@ STILI_ILLUSTRAZIONE = {
     "pixel": "pixel art illustration, 16-bit SNES era style, crisp hard pixels, limited palette, no anti-aliasing",
     "anime": "anime key visual, clean line art, cel shading, luminous colors, dramatic light",
     "fumetto": "comic book cover art, bold ink lines, flat colors, subtle halftone shading, strong contrast",
-    "dipinto": "hand-painted storybook illustration, soft gouache textures, warm light",
+    "dipinto": "hand-painted fantasy book illustration, rich gouache textures, warm light, paint covering the whole sheet up to every edge and corner",
     "chibi": "cute chibi illustration, big heads, simple rounded shapes, clean outlines, bright flat colors",
 }
 _INQUADRATURE = {
     "auto": "", "ravvicinata": "Close-up shot: the main subject fills most of the picture, seen from the chest up.",
     "media": "Medium shot: the main subject is large and seen in full, the place is recognizable around it.",
-    "ampia": "Wide establishing shot: the place dominates, the subjects are small but clearly readable.",
+    "ampia": "Wide establishing shot: the place dominates; whoever is described above is small but clearly readable, and nobody else appears.",
 }
 
 
@@ -511,8 +542,9 @@ def stile_illustrazione(stile: str | None) -> str:
     return STILI_ILLUSTRAZIONE.get(s.lower(), s)
 
 
-def prompt_illustrazione(descr_en: str, stile: str, palette: list[str] | None, inquadratura: str, soggetti: int, con_stile_ref: bool, zona_titolo: str | None, misura: tuple[int, int]) -> str:
-    """La scena completa. Lo spazio per il titolo si chiede come cielo o sfondo tranquillo: la parola "title" farebbe scrivere delle lettere."""
+def prompt_illustrazione(descr_en: str, stile: str, palette: list[str] | None, inquadratura: str, soggetti: int, con_stile_ref: bool, zona_titolo: str | None, misura: tuple[int, int],
+                         vuota: bool = False, adulto: bool = False) -> str:
+    """La scena completa. `vuota`: nessuna persona richiesta; `adulto`: il viso non deve diventare quello di un bambino. Lo spazio per il titolo si chiede come cielo o sfondo tranquillo: la parola "title" farebbe scrivere delle lettere."""
     ordine = ("first", "second", "third")
     chi = " ".join(f"Image {i} shows the {ordine[i]} character: draw this same character in the scene, with the same face, hair, body, clothes and colors, and the same shirt number if there is one, in a new pose that fits the action." for i in range(soggetti))
     spazio = {"auto": "upper", "alto": "upper", "basso": "lower"}.get(zona_titolo or "")
@@ -520,13 +552,15 @@ def prompt_illustrazione(descr_en: str, stile: str, palette: list[str] | None, i
     return " ".join(x for x in [
         f"Full {forma} illustration: {descr_en.rstrip(' .')}.", chi,
         "Each character appears only once; the plain gray behind the characters in the reference images is not part of the scene." if soggetti else "",
-        _INQUADRATURE[inquadratura],
+        "Wide establishing shot of the place alone." if vuota and inquadratura == "ampia" else _INQUADRATURE[inquadratura],
+        "The place is deserted and uninhabited: only landscape, plants and objects, not a single human figure or silhouette." if vuota else "",
+        "The subject is a grown adult with a mature adult face and adult body proportions, never childlike." if adulto else "",
         "One clear focal point, strong silhouettes, depth with foreground, middle ground and background; the picture fills the whole canvas edge to edge.",
         f"The {spazio} third of the picture is calm and uncluttered, only soft plain {'sky or background' if spazio == 'upper' else 'ground'}. "
         + ("The camera is far enough back that every head and every raised hand stays below that empty upper band." if spazio == "upper" else "No body and no face reaches into it.") if spazio else "",
         f"Use the art style of image {soggetti} only for line work and coloring, not its subject." if con_stile_ref else "",
         stile_illustrazione(stile) + ".", palette_testo(palette),
-        "Correct anatomy: every person has two arms, two legs and five fingers on each hand.",
+        "" if vuota else "Correct anatomy: every person has two arms, two legs and five fingers on each hand.",
         "All advertising boards, banners and screens around the pitch are blank bands of one solid color, with nothing written or drawn on them." if _STADIO.search(descr_en) else "",
         f"Pure picture with no text, no letters, {'' if soggetti else 'no numbers, '}no title, no logo, no signature, no watermark, no border, no frame, no black bars, no panels."] if x)
 

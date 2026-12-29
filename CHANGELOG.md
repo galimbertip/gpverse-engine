@@ -2,6 +2,17 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.13.0 — 2026-12-29
+Dai ritratti di D&D Alone e dalla foresta di Masters of Eternia: 6 ritratti su 17 da rifare perché la descrizione si perdeva per strada.
+- `service/fedelta.py`: soggetto in testa (età, sesso, specie), dettagli persi nella traduzione rimessi in coda e segnati nelle note; vale per illustrazioni e personaggi
+- una descrizione già in inglese non viene riassunta (illustrazioni)
+- "luce di candela" è una luce, non una candela accesa; "blu notte" è un colore; in una stanza non si aggiunge il cielo notturno
+- "nessun personaggio": il paesaggio è chiesto disabitato, senza frasi che parlano di soggetti
+- adulti con viso da adulto; stile `dipinto` fino ai bordi, e gli angoli di carta bianca si tagliano
+- animazioni di combattimento guidate, di lato e in diagonale: `attacco` (pugno; arma da mischia o a distanza secondo la descrizione), `magia`, `colpito`, `sconfitta`
+- `animazione.impatto` nel JSON: il fotogramma in cui far partire danno, suono o effetto; `animazione.variante` dice quale attacco è stato scelto
+- righe più larghe per braccia e armi tese, allo stesso costo
+
 ## V.0.12.1 — 2026-12-29
 Dalle 49 persone disegnate per Novanta: con la pelle scura, ragazzi e anziani uscivano più chiari del bambino e dell'adulto.
 - la carnagione da bruna in su è ripetuta in ogni riquadro; niente più macchie dell'età, che schiarivano gli anziani

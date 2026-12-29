@@ -6,7 +6,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-Animazione = Literal["fermo", "camminata", "corsa", "salto", "attacco", "tiro", "esultanza"]
+Animazione = Literal["fermo", "camminata", "corsa", "salto", "attacco", "magia", "colpito", "sconfitta", "tiro", "esultanza"]
 
 from .ali import ha_ali
 

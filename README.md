@@ -54,7 +54,7 @@ curl -X POST localhost:8000/v1/generate_character -H 'Content-Type: application/
 | `stile` | `cartoon` · `semirealistico` · `pixel` · `anime` · `fumetto` · `dipinto` · `chibi` · testo libero |
 | `angolazioni` | 1 · 2 · 4 · 8 (le viste destre sono specchiate dalle sinistre) |
 | `fotogrammi` | 1–8 |
-| `animazione` | `fermo` · `camminata` · `corsa` · `salto` · `attacco` · `tiro` · `esultanza` |
+| `animazione` | `fermo` · `camminata` · `corsa` · `salto` · `attacco` · `magia` · `colpito` · `sconfitta` · `tiro` · `esultanza` |
 | `personaggio` | il file `riferimento` di un personaggio già generato: nuova animazione, stessa persona, costo minore |
 | `solo_vista` | `lato` · `fronte`: solo quella vista, al posto di `angolazioni` |
 | `palette`, `seed`, `riferimento_stile`, `cella` | coerenza tra asset: stessi valori = stessa famiglia grafica |

@@ -67,7 +67,7 @@ def generate_character(
 ) -> list:
     """descrizione: es. 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10'.
     stile: cartoon | semirealistico | pixel | anime | fumetto | dipinto | chibi | testo libero.
-    angolazioni: 1, 2, 4 o 8. fotogrammi: 1-8. animazione: fermo | camminata | corsa | salto | attacco | tiro | esultanza.
+    angolazioni: 1, 2, 4 o 8. fotogrammi: 1-8. animazione: fermo | camminata | corsa | salto | attacco | magia | colpito | sconfitta | tiro | esultanza.
     palette: colori #rrggbb. seed: per riprodurre. riferimento_stile: immagine di stile (percorso, URL, data URL). cella: lato in px.
     personaggio: il file `riferimento` di un personaggio già generato, per dargli un'altra animazione restando la stessa persona (costa meno).
     solo_vista: lato | fronte, al posto di angolazioni, quando serve una sola vista (tiro: lato; esultanza: fronte)."""

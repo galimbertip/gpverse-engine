@@ -22,6 +22,7 @@ from .config import CONFIG
 from .imaging import palette, pixel_art
 from .logo import Colori, _lettere, _png, _svg, componi_scritta, scegli_colori
 from .models import FileAsset, RichiestaIllustrazione, RisultatoIllustrazione
+from .fedelta import adulto, completa, gia_inglese, luce_senza_candela, senza_persone
 from .prompts import SISTEMA_TRADUZIONE_ILLUSTRAZIONE, calcio_non_americano, ora_giusta, prompt_illustrazione, ripiego_traduzione, stile_illustrazione
 from .quota import REGISTRO, QuotaEsaurita, costo_klein4b, costo_testo
 from .scritte import dividi, scegli_carattere, scritta
@@ -41,7 +42,10 @@ def stima_neuroni_illustrazione(r: RichiestaIllustrazione) -> float:
     return round(costo_testo(len(SISTEMA_TRADUZIONE_ILLUSTRAZIONE) + len(r.descrizione or ""), 220) + (r.varianti + 1) * uno, 1)     # margine: una rifatta
 
 
-def _traduci(fornitore, testo: str, log: list) -> str:
+def _traduci(fornitore, testo: str, log: list, ritratto: bool = False) -> str:
+    if gia_inglese(testo):
+        log.append("descrizione già in inglese: usata così com'è")
+        return luce_senza_candela(testo, " ".join(testo.split()))
     try:
         t = " ".join(fornitore.testo(SISTEMA_TRADUZIONE_ILLUSTRAZIONE, testo, 220).split()).strip("\"' ")
         if len(t) < 6:
@@ -51,7 +55,8 @@ def _traduci(fornitore, testo: str, log: list) -> str:
         raise
     except Exception as e:
         log.append(f"traduzione di ripiego ({type(e).__name__})"); t = ripiego_traduzione(testo)
-    return ora_giusta(testo, calcio_non_americano(testo, t))
+    t = completa(testo, calcio_non_americano(testo, t), ritratto, log)
+    return luce_senza_candela(testo, ora_giusta(testo, t))
 
 
 # ---- controlli --------------------------------------------------------------------------------
@@ -80,6 +85,20 @@ def togli_bande(img: Image.Image) -> tuple[Image.Image, float]:
     w, h = im.size; k = min(w / W, h / H); tw, th = round(W * k), round(H * k)
     im = im.crop(((w - tw) // 2, (h - th) // 2, (w - tw) // 2 + tw, (h - th) // 2 + th))
     return im.resize((W, H), Image.LANCZOS), q
+
+
+def togli_bordo_carta(img: Image.Image) -> tuple[Image.Image, bool]:
+    """Nello stile dipinto restano a volte bordi e angoli di carta bianca sfrangiati: si taglia il giro esterno.
+    Neve e cielo chiaro non contano: lì è bianco anche poco più dentro."""
+    a = np.asarray(img.convert("RGB")).min(-1).astype(float); H, W = a.shape; s = max(3, min(H, W) // 200)
+
+    def angoli(q):
+        y, x = int(H * q), int(W * q)
+        return [float(p.mean()) for p in (a[y:y + s, x:x + s], a[y:y + s, W - x - s:W - x], a[H - y - s:H - y, x:x + s], a[H - y - s:H - y, W - x - s:W - x])]
+    if sum(f > 200 and f - d > 50 for f, d in zip(angoli(0), angoli(.04))) < 3:       # la carta spunta sempre dagli angoli
+        return img, False
+    x, y = round(W * .035), round(H * .035)
+    return img.crop((x, y, W - x, H - y)).resize((W, H), Image.LANCZOS), True
 
 
 def difetti_illustrazione(img: Image.Image, bande: float = 0.0) -> list[str]:
@@ -257,8 +276,9 @@ def generate_illustration(req: RichiestaIllustrazione, fornitore=None, cartella:
         if fornitore is None:
             from .providers import CloudflareWorkersAI
             fornitore = CloudflareWorkersAI()
-        descr_en = _traduci(fornitore, req.descrizione, log)
-        prompt = prompt_illustrazione(descr_en, req.stile, req.palette, req.inquadratura, n_sog, len(refs) > n_sog, req.posizione_titolo if req.titolo else None, FORMATI[req.formato])
+        descr_en = _traduci(fornitore, req.descrizione, log, req.inquadratura == "ravvicinata")
+        prompt = prompt_illustrazione(descr_en, req.stile, req.palette, req.inquadratura, n_sog, len(refs) > n_sog, req.posizione_titolo if req.titolo else None, FORMATI[req.formato],
+                                     vuota=not n_sog and senza_persone(req.descrizione), adulto=adulto(req.descrizione))
         w, h = FORMATI[req.formato]; grezzi = out / "grezzi"; grezzi.mkdir(exist_ok=True); quadri = []; rifatta = False
 
         def disegna(s, nome):
@@ -266,6 +286,9 @@ def generate_illustration(req: RichiestaIllustrazione, fornitore=None, cartella:
             g = fornitore.genera(prompt, w, h, s, refs or None); neuroni += g.neuroni
             g.immagine.save(grezzi / f"{nome}.jpg", quality=95)
             im, q = togli_bande(g.immagine)
+            im, carta = togli_bordo_carta(im)
+            if carta:
+                log.append(f"{nome}: bordo bianco del foglio tolto")
             if 0 < q <= .45:
                 log.append(f"{nome}: bande ai bordi tolte ({q:.0%})")
             return im, difetti_illustrazione(im, q)

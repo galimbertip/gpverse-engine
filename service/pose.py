@@ -26,9 +26,30 @@ _AZIONI = {
     # si raccoglie, stacca, è in alto con le ginocchia piegate, atterra a braccia alzate
     "esultanza": [(12, 40, 74, 40, 74, -20, 60, -20, 60, 22, 0), (0, 4, 6, 4, 6, 0, 10, 0, 10, 140, .10),
                   (0, 34, 96, 12, 70, 0, 8, 0, 8, 152, .24), (4, 14, 26, 14, 26, 0, 12, 0, 12, 146, 0)],
+    # guardia con il pugno al fianco, passo, pugno a braccio teso in affondo, ritorno in guardia
+    "attacco": [(2, -20, 14, 24, 20, -58, 122, 42, 100, 0, 0), (10, -26, 16, 34, 32, -14, 100, 34, 100, 0, 0),
+                (16, -36, 6, 46, 44, 86, 3, -28, 108, 0, 0), (5, -20, 14, 26, 24, 36, 92, 44, 92, 0, 0)],
+    # arma tirata indietro, oscillazione, affondo, arma bassa davanti
+    "attacco_arma": [(-6, -14, 16, 20, 18, -72, 26, 30, 70, 0, 0), (8, -26, 16, 34, 32, 20, 52, 0, 60, 0, 0),
+                     (16, -36, 6, 46, 44, 84, 4, -34, 40, 0, 0), (18, -30, 10, 42, 40, 34, 14, -24, 40, 0, 0)],
+    # mani raccolte al petto, tirate indietro, palmi in avanti a braccia tese, si rilassa
+    "magia": [(0, -8, 10, 12, 14, 18, 118, 26, 112, 0, 0), (-8, -12, 12, 16, 20, -48, 112, -36, 112, 0, 0),
+              (14, -32, 8, 40, 38, 88, 3, 76, 6, 0, 0), (4, -12, 12, 20, 20, 44, 52, 34, 60, 0, 0)],
+    # si irrigidisce, sbalzato indietro, barcolla, ritrova l'equilibrio
+    "colpito": [(-4, 4, 8, -8, 10, -8, 40, 14, 40, 0, 0), (-24, 26, 14, -18, 16, 58, 26, 74, 20, 0, 0),
+                (-14, 12, 24, -30, 10, 34, 46, 44, 46, 0, 0), (6, 14, 28, -14, 18, 10, 60, 22, 60, 0, 0)],
+    # ginocchia molli, cede, in ginocchio diritto, in ginocchio piegato in avanti
+    "sconfitta": [(8, 16, 30, -8, 22, -6, 20, 12, 20, 0, 0), (18, 34, 76, 10, 62, 4, 24, 16, 24, 0, 0),
+                  (6, 4, 92, -4, 86, -2, 14, 8, 14, 0, 0), (44, 6, 94, -2, 88, 8, 8, 16, 8, 0, 0)],
 }
 # da quale vista ogni azione si capisce, e quindi ha la sagoma guida
-_VISTE_AZIONI = {"tiro": {"sinistra", "fronte_sinistra", "retro_sinistra"}, "esultanza": {"fronte", "retro", "fronte_sinistra", "retro_sinistra"}}
+_DI_LATO = {"sinistra", "fronte_sinistra", "retro_sinistra"}
+# direzione dell'arma nei quattro momenti (0 = in basso, 90 = avanti): mai sopra la testa né sotto i piedi, così l'altezza resta quella del corpo
+_ARMA = {"attacco_arma": [-104, 128, 88, 48]}
+LUNGHEZZA_ARMA = .28
+# il momento in cui il colpo arriva, tra 0 (inizio) e 1 (fine)
+_IMPATTO = {"tiro": 2 / 3, "attacco": 2 / 3, "attacco_arma": 2 / 3, "attacco_distanza": 2 / 3, "magia": 2 / 3}
+_VISTE_AZIONI = {**{k: _DI_LATO for k in ("attacco", "attacco_arma", "magia", "colpito", "sconfitta")}, "tiro": {"sinistra", "fronte_sinistra", "retro_sinistra"}, "esultanza": {"fronte", "retro", "fronte_sinistra", "retro_sinistra"}}
 ANGOLO_VISTA = {"fronte": 0, "fronte_sinistra": 45, "sinistra": 90, "retro_sinistra": 135, "retro": 180}
 
 
@@ -53,6 +74,11 @@ def salti(animazione: str, totale: int) -> list[float]:
     return [round(_azione(animazione, i, totale)[-1], 3) for i in range(totale)] if animazione in _AZIONI else [0.0] * totale
 
 
+def impatto(animazione: str, totale: int) -> int | None:
+    """Il fotogramma del colpo: è lì che il gioco fa partire il danno, il suono o l'effetto."""
+    return round(_IMPATTO[animazione] * (totale - 1)) if animazione in _IMPATTO and totale > 1 else None
+
+
 def _gamba(animazione: str, fase: float) -> tuple[float, float]:
     f, c, g = zip(*_PASSI[animazione])
     return float(np.interp(fase % 1, f, c)), float(np.interp(fase % 1, f, g))
@@ -68,15 +94,21 @@ def _scheletro_azione(animazione: str, indice: int, totale: int) -> list[tuple[s
     def lungo(p, gradi, lunghezza, lato=0, apri=0.0):      # apri: 0 = nel piano del passo, 90 = di lato, 180 = in alto
         a, o = math.radians(gradi), math.radians(apri)
         return p + np.array([math.sin(a) * math.cos(o), math.sin(o) * lato, -math.cos(a) * math.cos(o)]) * lunghezza
+
+    def disteso(stinco):       # in ginocchio il piede si stende a terra, sulla linea dello stinco
+        return 1 - min(1.0, max(0.0, (-stinco - 45) / 30)) if animazione == "sconfitta" else 1
     bacino = np.array([0.0, 0, 0]); collo = lungo(bacino, 180 - busto, 0.30); testa = lungo(collo, 180 - busto * .5, 0.11)
     seg = [("busto", bacino + [0, 0, 0.02], collo - [0, 0, 0.05], 0.15, 170), ("testa", testa, testa, 0.135, 205)]
     for lato, coscia, ginocchio, b, gomito, grigio in ((1, cv, gv, bv, ev, 215), (-1, cl, gl, bl, el, 120)):
         anca = bacino + [0, 0.055 * lato, 0]
         gin = lungo(anca, coscia, 0.24); cav = lungo(gin, coscia - ginocchio, 0.23)
-        seg += [("coscia", anca, gin, 0.085, grigio), ("stinco", gin, cav, 0.06, grigio), ("piede", cav, lungo(cav, coscia - ginocchio + 90, 0.085), 0.05, grigio)]
+        seg += [("coscia", anca, gin, 0.085, grigio), ("stinco", gin, cav, 0.06, grigio), ("piede", cav, lungo(cav, coscia - ginocchio + 90 * disteso(coscia - ginocchio), 0.085), 0.05, grigio)]
         spalla = collo + [0, 0.105 * lato, -0.045]; go = lungo(spalla, b, 0.155, lato, aperte)
         mano = lungo(go, b + (0 if aperte > 60 else gomito), 0.15, lato, aperte + (gomito if aperte > 60 else 0))
         seg += [("braccio", spalla, go, 0.055, grigio), ("avambraccio", go, mano, 0.045, grigio)]
+        if lato == 1 and animazione in _ARMA:
+            g = float(np.interp(indice / max(1, totale - 1) * 3, range(4), _ARMA[animazione]))
+            seg.append(("arma", mano, lungo(mano, g, LUNGHEZZA_ARMA), 0.022, 70))
     return seg
 
 

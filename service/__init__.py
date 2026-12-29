@@ -6,7 +6,7 @@ programmi via REST o da terminale) e restituisce asset pronti: file, metadati JS
 import base64
 
 NOME = "GPverse Graphics Service"
-VERSIONE = "V.0.12.1"
+VERSIONE = "V.0.13.0"
 STATO = "sviluppo"  # diventa "stabile" quando tutti i tool del piano sono pronti
 
 # Firma GPverse: in chiaro e codificata (resta riconoscibile anche nei pacchetti offuscati)
@@ -14,6 +14,9 @@ FIRMA = f"GPverse — {NOME} {VERSIONE} — Paolo"
 FIRMA_CODIFICATA = base64.b64encode(FIRMA.encode()).decode()
 
 NOVITA = {
+    "V.0.13.0": ["Illustrazioni più fedeli: il soggetto (età, sesso, specie) sta sempre in testa e i dettagli persi nella traduzione tornano al loro posto",
+                 "Niente persone nei paesaggi vuoti, niente candela quando si chiede solo la sua luce, \"blu notte\" è un colore; le descrizioni in inglese passano intere",
+                 "Personaggi: attacco (pugno, arma, arma a distanza), magia, colpito e sconfitta con sagome guida; il JSON dice in quale fotogramma arriva il colpo"],
     "V.0.12.1": ["Ritratti: la pelle scura resta uguale a tutte le età (prima ragazzi e anziani uscivano più chiari) e un controllo la fa rifare se non torna; si può indicare l'origine della persona"],
     "V.0.12.0": ["Ritratti: generate_portraits disegna la stessa persona inventata a quattro età (bambino, ragazzo, adulto, anziano), già ritagliata e con il punto dove mettere la maglia"],
     "V.0.11.4": ["Due icone nuove per la musica: vinile, microfono"],

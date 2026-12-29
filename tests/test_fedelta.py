@@ -1,0 +1,136 @@
+"""Fedeltà alla descrizione e pose di combattimento (senza rete). I testi sono quelli veri dei ritratti di D&D Alone."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import service.character as ch  # noqa: E402
+import service.illustrazioni as I  # noqa: E402
+from service.fedelta import completa, dettagli_mancanti, gia_inglese, luce_senza_candela, senza_persone, soggetto  # noqa: E402
+from service.models import RichiestaIllustrazione, RichiestaPersonaggio  # noqa: E402
+from service.pose import gambe_in_piu, impatto, manichino  # noqa: E402
+from service.prompts import azione_per, ora_giusta  # noqa: E402
+from service.quota import Registro  # noqa: E402
+from tests.test_illustrazioni import Fornitore, scena  # noqa: E402
+from tests.test_pose import CopiaPose  # noqa: E402
+
+INIZIO = "Ritratto a mezzo busto di un'avventura fantasy, una sola persona, viso al centro. Luce calda di candela, sfondo scuro. Nessuna scritta, nessun'altra figura. "
+MEZZORCO = INIZIO + "Uomo mezzorco adulto, pelle verde oliva, due piccole zanne che salgono dal labbro inferiore, cresta di capelli neri, cicatrice sul sopracciglio."
+GNOMA = INIZIO + "Donna gnoma adulta, piccola, naso grande e tondo, capelli arancioni in due codini, occhi azzurri."
+
+
+@pytest.mark.parametrize("testo, atteso", [
+    (MEZZORCO, "adult half-orc man"), (GNOMA, "adult gnome woman"), ("Uomo tiefling adulto, due corna ricurve", "adult tiefling man"),
+    ("un uomo e una donna al tramonto", None), ("due uomini litigano", None), ("una foresta", None), ("donna anziana senza cappello", "elderly woman")])
+def test_soggetto(testo, atteso):
+    assert soggetto(testo) == atteso
+
+
+def test_dettagli_persi_tornano():
+    note = []
+    t = completa(MEZZORCO, "A confident adventurer in warm light", True, note)
+    assert t.startswith("an adult half-orc man: ") and all(x in t for x in ("tusks", "green skin", "scar", "mohawk", "black hair")) and "rimesso" in note[0]
+    buona = "Half-orc adult man, olive green skin, two tusks, black mohawk hair, scar on the eyebrow"
+    assert completa(MEZZORCO, buona) == buona and dettagli_mancanti("uomo senza barba", "a clean-shaven man") == []
+    assert dettagli_mancanti("uomo senza corna né ali", "a man") == [] and dettagli_mancanti("uomo senza barba", "a man") == ["clean-shaven face"]
+
+
+def test_luce_e_ora():
+    assert "candle" not in luce_senza_candela(GNOMA, "a gnome, illuminated by the soft glow of a candle, set against a warm candlelight")
+    assert "candle" not in luce_senza_candela(GNOMA, "her face centered, with a single candle casting a warm glow, orange pigtails")
+    assert "candle" in luce_senza_candela("una maga tiene in mano una candela", "a mage holding a candle in candlelight")
+    assert ora_giusta("mantello blu notte, biblioteca", "a dark blue cloak, library") == "a dark blue cloak, library"
+    assert ora_giusta("una locanda di notte", "a tavern at night") == "a tavern at night" and "night sky" in ora_giusta("rovine di notte", "ruins at night")
+
+
+def test_inglese_e_paesaggi():
+    assert gia_inglese("A gnome woman with a big nose and orange hair") and not gia_inglese("Una gnoma con il naso grande") and not gia_inglese("Half-elf man, mantello grigio con cappuccio")
+    assert senza_persone("Foresta magica. Nessun personaggio, nessuna scritta") and not senza_persone(MEZZORCO)
+
+
+def vestito(anim, vista, i):
+    """La sagoma con maglia bianca, pantaloni neri e pelle chiara: i controlli sui colori lavorano come su un personaggio vero."""
+    import math
+
+    from service.pose import ANGOLO_VISTA, _scheletro_di
+    a, k = math.radians(ANGOLO_VISTA[vista]), 460; im = Image.new("RGBA", (920, 920)); d = ImageDraw.Draw(im)
+    col = {"busto": (240, 240, 240), "braccio": (240, 240, 240), "avambraccio": (226, 178, 146), "testa": (226, 178, 146), "coscia": (25, 25, 30), "stinco": (25, 25, 30), "piede": (110, 60, 30), "arma": (150, 155, 165)}
+
+    def s(p):
+        return 460 + (-p[0] * math.sin(a) + p[1] * math.cos(a)) * k, 460 - p[2] * k, p[0] * math.cos(a) + p[1] * math.sin(a)
+    for parte, p, q, w, _ in sorted(_scheletro_di(anim, vista, i, 4), key=lambda t: s(t[1])[2] + s(t[2])[2]):
+        (x, y, _), (u, v, _), r = s(p), s(q), w * k / 2
+        d.line((x, y, u, v), fill=col[parte], width=round(2 * r)); [d.ellipse((m - r, n - r, m + r, n + r), fill=col[parte]) for m, n in ((x, y), (u, v))]
+    return im.crop(im.getbbox())
+
+
+@pytest.mark.parametrize("vista", ["sinistra", "fronte_sinistra", "retro_sinistra"])
+@pytest.mark.parametrize("anim", ["attacco", "attacco_arma", "magia", "colpito", "sconfitta", "tiro"])
+def test_pose_giuste_non_si_rifanno(anim, vista):
+    from service.imaging import fotogrammi_frontali, fotogrammi_incoerenti
+    from service.pose import larghezze_attese
+    from service.ritocchi import colori_estranei
+    fr = [vestito(anim, vista, i) for i in range(4)]; rif = vestito("camminata", "fronte", 1); guide = [manichino(anim, vista, i, 4, 240) for i in range(4)]
+    assert fotogrammi_frontali(fr, guide) == [] and not any(map(gambe_in_piu, fr[:2] if anim == "sconfitta" else fr)) and colori_estranei(fr) == []
+    assert fotogrammi_incoerenti(fr, rif, soglia=999 if anim == "sconfitta" else 60, attese=larghezze_attese(anim, vista, 4), controlla_forma=anim != "attacco_arma") == []
+
+
+def _illustra(tmp_path, monkeypatch, risposta, **k):
+    monkeypatch.setattr(I, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = Fornitore(); f.testi = 0
+
+    def testo(*a, **kw):
+        f.testi += 1
+        return risposta
+    f.testo = testo
+    I.generate_illustration(RichiestaIllustrazione(seed=1, **k), fornitore=f, cartella=tmp_path)
+    return f.chiamate[0][0], f.testi
+
+
+def test_illustrazione_intera(tmp_path, monkeypatch):
+    p, n = _illustra(tmp_path, monkeypatch, "A confident man in candlelight", descrizione=GNOMA, stile="dipinto", inquadratura="ravvicinata")
+    assert "an adult gnome woman: " in p and "orange hair" in p and "candle" not in p and "never childlike" in p and n == 1
+    p, _ = _illustra(tmp_path, monkeypatch, "A misty forest", descrizione="Foresta magica, nessun personaggio", inquadratura="ampia")
+    assert "uninhabited" in p and "every person" not in p and "subjects" not in p
+    p, n = _illustra(tmp_path, monkeypatch, "sbagliato", descrizione="A dwarf woman with a red braid in a forge")
+    assert "A dwarf woman with a red braid in a forge" in p and n == 0
+
+
+def test_bordo_di_carta():
+    im = scena(1024, 1024, cielo=(30, 40, 70)); assert I.togli_bordo_carta(im)[1] is False
+    d = ImageDraw.Draw(im)
+    for x, y in ((0, 0), (1023, 0), (0, 1023), (1023, 1023)):
+        d.ellipse((x - 18, y - 18, x + 18, y + 18), fill=(245, 243, 236))
+    pulita, tolto = I.togli_bordo_carta(im)
+    assert tolto and pulita.size == im.size and max(pulita.getpixel((1, 1))) < 120
+    assert I.togli_bordo_carta(Image.new("RGB", (800, 600), (250, 250, 250)))[1] is False, "neve"
+
+
+def test_attacco_secondo_l_arma():
+    assert [azione_per("attacco", d) for d in ("cavaliere con la spada", "elfo con arco e frecce", "pugile", "cavaliere disarmato, fodero della spada vuoto")] == ["attacco_arma", "attacco_distanza", "attacco", "attacco"]
+    assert azione_per("camminata", "cavaliere con la spada") == "camminata"
+    assert [impatto(a, 4) for a in ("attacco", "magia", "colpito", "corsa")] == [2, 2, None, None]
+
+
+@pytest.mark.parametrize("anim", ["attacco", "attacco_arma", "magia", "colpito", "sconfitta"])
+def test_sagome_di_combattimento(anim):
+    m = [manichino(anim, "sinistra", i, 4, 300) for i in range(4)]
+    assert not any(gambe_in_piu(f) for f in m)
+    if anim in ("attacco", "attacco_arma", "magia"):
+        assert max(range(4), key=lambda i: m[i].width) == 2 and max(f.height for f in m) < 325, "colpo più largo, arma mai sopra la testa"
+    if anim == "sconfitta":
+        assert m[3].height < m[0].height * .75
+
+
+@pytest.mark.parametrize("anim, descr, variante", [("attacco", "cavaliere con la spada", "attacco_arma"), ("attacco", "pugile", None), ("magia", "maga con mantello", None), ("colpito", "cavaliere", None), ("sconfitta", "cavaliere", None)])
+def test_combattimento_intero(tmp_path, monkeypatch, anim, descr, variante):
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = CopiaPose()
+    req = RichiestaPersonaggio(descrizione=descr, animazione=anim, solo_vista="lato", fotogrammi=4, seed=3)
+    r = ch.generate_character(req, fornitore=f, cartella=tmp_path)
+    a = r.metadati["animazione"]; g = json.loads(Path(r.json_dati.percorso).read_text())["generazione"]
+    assert a["nome"] == anim and a["variante"] == variante and a["ciclo"] is False and a["impatto"] == impatto(variante or anim, 4)
+    assert g["controllo_direzione"]["sinistra"]["fotogrammi_corretti"] == {} and g["neuroni"] <= ch.stima_neuroni(req)
+    riga = Image.open(Path(r.json_dati.percorso).parent / "grezzi" / "riga_sinistra_0.jpg")
+    assert riga.width == (1024 if anim in ("colpito", "sconfitta") else 1536)

@@ -248,9 +248,10 @@ def _forma(f: Image.Image) -> tuple[float, float]:
     return float(sim), float(m[int(h * .22):int(h * .40)].sum(1).max() / h)
 
 
-def fotogrammi_frontali(frames: list[Image.Image]) -> list[int]:
+def fotogrammi_frontali(frames: list[Image.Image], guide: list[Image.Image] | None = None) -> list[int]:
     """In una riga di profilo, i fotogrammi che il modello ha girato verso la camera:
-    sagoma molto più simmetrica e spalle molto più larghe della media della riga."""
+    sagoma molto più simmetrica e spalle molto più larghe della media della riga. `guide`: le pose previste; braccia
+    lanciate in avanti allargano la sagoma, e se la posa lo prevede non è un errore."""
     if len(frames) < 3:
         return []
     forme = [_forma(f) for f in frames]
@@ -258,7 +259,8 @@ def fotogrammi_frontali(frames: list[Image.Image]) -> list[int]:
     # un braccio teso in avanti allarga la sagoma quanto le spalle viste di fronte: decide il viso, che di profilo sta tutto da una parte
     visi = [abs(direzione_viso(f)) for f in frames]
     mv = float(np.median(visi))
-    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.03 and lv > ml * 1.15 and not (mv > 0.02 and visi[i] > mv * 0.5)]
+    previste = [_forma(g)[1] for g in guide] if guide and len(guide) == len(frames) else [0.0] * len(frames)
+    return [i for i, (sv, lv) in enumerate(forme) if sv > ms + 0.03 and lv > ml * 1.15 and lv > previste[i] * 1.2 and not (mv > 0.02 and visi[i] > mv * 0.5)]
 
 
 def fotogrammi_di_profilo(frames: list[Image.Image], rif: Image.Image) -> list[int]:
@@ -301,7 +303,7 @@ def _bande(f: Image.Image) -> list[float | None]:
     return out
 
 
-def fotogrammi_incoerenti(frames: list[Image.Image], rif: Image.Image, soglia: float = 60.0, attese: list[float] | None = None) -> list[int]:
+def fotogrammi_incoerenti(frames: list[Image.Image], rif: Image.Image, soglia: float = 60.0, attese: list[float] | None = None, controlla_forma: bool = True) -> list[int]:
     """`attese`: quanto è larga la posa prevista rispetto all'altezza (una gamba tesa allarga la figura, ed è giusto così).
     Fotogrammi che non somigliano al riferimento: vestiti di colore diverso (es. pantaloncini neri
     invece di bianchi) oppure sagoma molto più larga delle altre (posa strana, braccio teso)."""
@@ -316,7 +318,7 @@ def fotogrammi_incoerenti(frames: list[Image.Image], rif: Image.Image, soglia: f
         # con una gamba alzata, all'altezza delle gambe si vede quasi solo il calzettone: nelle azioni si guardano solo i pantaloncini
         fasce = slice(1, 2) if attese else slice(1, None)
         colore = any(x is not None and y is not None and abs(x - y) > soglia for x, y in zip(b[fasce], br[fasce]))
-        forma = len(frames) >= 3 and larg[i] > med * 1.35
+        forma = controlla_forma and len(frames) >= 3 and larg[i] > med * 1.35
         if colore or forma:
             out.append(i)
     return out
