@@ -11,6 +11,7 @@ import random
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 from PIL import Image
@@ -204,7 +205,7 @@ def generate_portraits(req: RichiestaRitratti, fornitore=None, cartella: Path | 
     if fornitore is None:
         from .providers import CloudflareWorkersAI
         fornitore = CloudflareWorkersAI()
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_ritratti_{req.sesso}_{req.carnagione}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_ritratti_{req.sesso}_{req.carnagione}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job; grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
     cx, cy = GRIGLIE[len(req.eta)]; neuroni, log = 0.0, []
 

@@ -2,6 +2,14 @@
 
 Schema: **V.major.minor.patch**. Versione corrente nel codice: `service/__init__.py` (`VERSIONE`, `NOVITA`), esposta da `/v1/info` e dal tool MCP `service_info`.
 
+## V.0.13.2 — 2026-12-29
+Dalla seconda prova del soldato: i fotogrammi rifatti uno per volta erano ottimi, ma un controllo li scartava.
+- `altra_persona` cercava la barba a una quota fissa: in ginocchio la testa è più grande e il disegno giusto veniva buttato
+- `posa_sbagliata`: riconosce il personaggio rimasto fermo invece di seguire la sagoma
+- `qualita: alta`: nelle azioni guidate una posa per disegno, circa 110 neuroni l'una; la stima dei costi comprende i rifacimenti
+- `animazione.da_rivedere`: i fotogrammi copiati o incerti sono dichiarati
+- due lavori partiti nello stesso secondo non condividono più la cartella
+
 ## V.0.13.1 — 2026-12-29
 Dalla prima prova vera delle animazioni di combattimento (un soldato con elmo e spada).
 - `orienta_sagoma`: nelle azioni di lato un fotogramma si specchia solo se ricalca meglio la sua posa; con l'elmo le ombre del viso ingannavano

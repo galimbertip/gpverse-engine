@@ -12,6 +12,7 @@ import random
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -213,7 +214,7 @@ def generate_creature(req: RichiestaCreatura, fornitore=None, cartella: Path | N
     if st["neuroni_rimasti"] < stima:
         raise QuotaEsaurita(f"Questa creatura richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f}. "
                             f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}) o chiedi 2 angolazioni e 4 fotogrammi.")
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_creatura_{_slug(req.descrizione, 24)}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_creatura_{_slug(req.descrizione, 24)}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job
     grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
     neuroni, log = 0.0, []

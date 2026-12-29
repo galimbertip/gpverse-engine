@@ -9,6 +9,7 @@ import random
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 from PIL import Image
@@ -72,7 +73,7 @@ def generate_object(req: RichiestaOggetto, fornitore=None, cartella: Path | None
         raise QuotaEsaurita(f"Questo oggetto richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f}. "
                             f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}) o chiedi meno varianti.")
 
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_oggetto_{_slug(req.descrizione, 24)}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_oggetto_{_slug(req.descrizione, 24)}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job
     grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
     neuroni, log = 0.0, []

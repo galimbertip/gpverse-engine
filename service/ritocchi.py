@@ -114,9 +114,9 @@ def capelli_diversi(frames: list[Image.Image]) -> list[int]:
     return [i for i, x in enumerate(v) if max(v) > 0.9 and x < max(v) * 0.65] if len(v) > 1 else []
 
 
-def _barba(f: Image.Image) -> float:
-    """Quota di scuro nella metà bassa del viso."""
-    a = np.array(ritaglia(f)); H = len(a)
+def _barba(f: Image.Image, in_piedi: float | None = None) -> float:
+    """Quota di scuro nella metà bassa del viso. `in_piedi`: altezza della figura in piedi, quando la posa è più bassa (in ginocchio)."""
+    a = np.array(ritaglia(f)); H = in_piedi or len(a)
     z = a[int(H * .085):max(int(H * .085) + 1, int(H * .135))]
     m = z[..., 3] > 128
     return float(((z[..., :3] @ [0.299, 0.587, 0.114])[m] < 70).mean()) if m.any() else 0.0
@@ -162,15 +162,22 @@ def barba_mancante(frames: list[Image.Image], rif: Image.Image) -> list[int]:
     return [i for i, m in enumerate(map(_mento_scoperto, frames)) if m is not None and m > .32]
 
 
-def altra_persona(nuovo: Image.Image, altri: list[Image.Image]) -> bool:
-    """Un fotogramma rifatto che ha perso (o preso) barba e capigliatura rispetto a quelli buoni della riga."""
+def altra_persona(nuovo: Image.Image, altri: list[Image.Image], altezze: list[float] | None = None) -> bool:
+    """Un fotogramma rifatto che ha perso (o preso) barba e capigliatura rispetto a quelli buoni della riga.
+    `altezze` (del nuovo, poi degli altri): le altezze in piedi nelle azioni. In ginocchio il viso occupa più spazio e senza questa misura
+    venivano scartati disegni perfetti; la forma dei capelli lì non si confronta, elmi e teste chinate la cambiano."""
     if not altri:
         return False
+    if altezze:
+        return abs(_barba(nuovo, altezze[0]) - float(np.median([_barba(f, h) for f, h in zip(altri, altezze[1:])]))) > 0.15
     return abs(_barba(nuovo) - float(np.median([_barba(f) for f in altri]))) > 0.10 or 0 in capelli_diversi([nuovo, *altri])
 
 
-def colori_estranei(frames: list[Image.Image], minimo: float = 0.006) -> list[int]:
-    """Fotogrammi con una macchia di colore vivo che nel resto della riga non c'è (un pezzo di braccio arancione sulla maglia)."""
+def colori_estranei(frames: list[Image.Image], minimo: float = 0.006, rif: Image.Image | None = None) -> list[int]:
+    """Fotogrammi con una macchia di colore vivo che nel resto della riga non c'è (un pezzo di braccio arancione sulla maglia).
+    Con `rif`, nelle azioni, si guardano macchie più grandi e un colore che il personaggio ha già non è estraneo: un'altra posa scopre altre parti."""
+    if rif is not None:
+        n = len(frames); return [i for i in colori_estranei([*frames, rif], .02) if i < n]
     if len(frames) < 3:
         return []
     quote = []

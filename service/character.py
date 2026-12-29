@@ -19,6 +19,7 @@ import re
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 from PIL import Image, ImageOps
@@ -26,7 +27,7 @@ from PIL import Image, ImageOps
 from . import FIRMA, FIRMA_CODIFICATA, NOME, VERSIONE
 from .config import CONFIG
 from .imaging import fotogrammi_di_profilo, fotogrammi_frontali, fotogrammi_girati, fotogrammi_incoerenti, riga_guida, orienta_profilo, anteprima, componi_foglio, gif_animata, palette, pixel_art, ritaglia, scontorna, separa_fotogrammi, solo_figura
-from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
+from .pose import impatto, larghezze_attese, manichino, orienta_sagoma, testa_diversa, viso_al_contrario, altezza_in_piedi, posa_sbagliata, fotogrammi_uguali, gambe_in_piu, ha_guida, ripete, salti, riga_manichini, stessa_misura
 from .ritocchi import barba_mancante, numero_ritrovato, cancella_numero, altra_persona, capelli_diversi, colori_estranei, ombra_gamba_lontana, passo_frontale, separa_numero, stampa_numero
 from .models import FileAsset, RichiestaPersonaggio, RisultatoPersonaggio
 from .fedelta import completa
@@ -37,6 +38,16 @@ RIF_W, RIF_H = 768, 1024          # immagine di riferimento (verticale, figura i
 RIGA_H = 512                       # altezza di una riga di pose
 FOTO_PER_CHIAMATA = 6              # oltre, la riga si divide in due chiamate
 MAX_RIFACIMENTI = 4                # chiamate extra al massimo per personaggio (controllo qualità), per non bruciare la quota
+
+
+RIFACIMENTI_ALTA = 2               # con le pose disegnate una per volta ne servono meno
+COMBATTIMENTO = {"attacco", "attacco_arma", "magia", "colpito", "colpito_arma", "sconfitta", "sconfitta_arma"}
+
+
+def _pose_singole(r) -> bool:
+    """Qualità alta: vale solo se tutte le viste richieste hanno la sagoma guida e l'azione non è un ciclo."""
+    a = azione_per(r.animazione, r.descrizione)
+    return r.qualita == "alta" and not ripete(a) and all(ha_guida(a, v[0], r.fotogrammi) for v in viste_richieste(r.angolazioni, r.solo_vista) if v[2] is None)
 
 
 def _slug(s: str, n: int = 32) -> str:
@@ -86,6 +97,10 @@ def stima_neuroni(r: RichiestaPersonaggio) -> float:
     if not r.personaggio:
         tot += costo_klein4b(RIF_W, RIF_H, refs[1:])
     tot += len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs)
+    alta = _pose_singole(r)
+    if alta:                                                   # una chiamata per posa, più i rifacimenti
+        singola = costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)])
+        return round(tot - len(uniche) * chiamate_riga * costo_klein4b(_riga_w(math.ceil(per_riga)), RIGA_H, refs) + (len(uniche) * r.fotogrammi + RIFACIMENTI_ALTA) * singola, 1)
     guidate = sum(ha_guida(azione_per(r.animazione, r.descrizione), v[0], r.fotogrammi) for v in uniche)
     if guidate:
         tot += guidate * chiamate_riga * costo_riferimento(500, 500)  # le sagome guida come immagine in più
@@ -93,7 +108,7 @@ def stima_neuroni(r: RichiestaPersonaggio) -> float:
         tot += chiamate_riga * costo_riferimento(500, 500)  # la riga frontale come guida delle pose
     # margine: un fotogramma rifatto (se il modello ne gira uno dalla parte sbagliata)
     if r.fotogrammi >= 3:
-        tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)]) * (2 if guidate else 1)  # margine per i fotogrammi rifatti
+        tot += costo_klein4b(512, RIGA_H, [(375, 500), (256, 512)]) * (MAX_RIFACIMENTI if guidate and azione_per(r.animazione, r.descrizione) in COMBATTIMENTO else 2 if guidate else 1)  # margine per i fotogrammi rifatti
     return round(tot, 1)
 
 
@@ -119,7 +134,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         raise QuotaEsaurita(f"Questo personaggio richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f} su {st['tetto']:.0f}. "
                             f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}) o chiedi meno angolazioni/fotogrammi.")
 
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_{_slug(req.descrizione)}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_{_slug(req.descrizione)}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job
     grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
     neuroni, log = 0.0, []
@@ -174,7 +189,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         return [solo_figura(f) for f in fr] if anim in MOMENTI else fr
 
     righe_per_vista, metodi_sep, prompts_righe, direzioni, righe_grezze = {}, {}, {}, {}, {}
-    rifacimenti = {"n": 0}
+    rifacimenti, da_rivedere = {"n": 0}, {}
     # il numero di un personaggio già pronto si nasconde al modello: lo ricopierebbe di lato, e nella vista specchiata si leggerebbe al contrario
     rif_modello = cancella_numero(rif_rgba, numero) if numero and gia_pronto is not None else rif_rgba
     refs_modello = [_su_fondo(rif_modello, colore_chiave)] + ([stile_ref] if stile_ref is not None else [])
@@ -185,7 +200,17 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         frames = []
         chiamate = math.ceil(req.fotogrammi / FOTO_PER_CHIAMATA)
         resto = req.fotogrammi
-        for c in range(chiamate):
+        singole = _pose_singole(req)
+        if singole:
+            for i in range(req.fotogrammi):
+                m = riga_manichini(anim, nome, [i], req.fotogrammi, colore_chiave, 256, 512)
+                p = liscia(prompt_fotogramma(descr_en, req.stile, req.palette, testo_vista, anim, i, req.fotogrammi, chiave, True, nome.startswith("retro")))
+                gr = fornitore.genera(p, 512, RIGA_H, seed + i, [refs_modello[0], m])
+                neuroni += gr.neuroni; modello_righe = gr.modello; prompts_righe[f"{nome}_{i}"] = p
+                gr.immagine.save(grezzi / f"posa_{nome}_{i}.jpg", quality=92)
+                frames += pulisci([ritaglia(scontorna(gr.immagine, chiave=colore_chiave)[0])])
+            guidata, metodi_sep[nome] = True, "una posa per disegno"
+        for c in range(0 if singole else chiamate):
             n = math.ceil(resto / (chiamate - c)); resto -= n
             if req.fotogrammi == 1:
                 n = 1
@@ -246,18 +271,18 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         def anomali(fr):
             strani = set(rileva_dir(fr)) | set(fotogrammi_incoerenti(fr, rif_rgba, soglia=999 if anim.startswith("sconfitta") else 60, attese=larghezze_attese(anim, nome, req.fotogrammi) if guidata else None, controlla_forma=not anim.endswith("_arma")))
             if guidata:
-                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f) and not (anim.startswith("sconfitta") and i >= len(fr) / 2)} | set(fotogrammi_uguali(fr, anim, nome)) | set(colori_estranei(fr))
+                strani |= {i for i, f in enumerate(fr) if gambe_in_piu(f) and not (anim.startswith("sconfitta") and i >= len(fr) / 2)} | set(fotogrammi_uguali(fr, anim, nome)) | set(colori_estranei(fr, rif=rif_rgba if anim in COMBATTIMENTO else None))
                 if not ripete(anim) and anim != "esultanza":            # a braccia alzate in cima ci sono le mani
                     strani |= set(testa_diversa(fr, rif_rgba, anim, nome))
                 if azione_di_lato:
-                    strani |= set(viso_al_contrario(fr, anim, nome))
+                    strani |= set(viso_al_contrario(fr, anim, nome)) | set(posa_sbagliata(fr, anim, nome))
                 if nome == "fronte" and not ricavabile:
                     strani |= set(barba_mancante(fr, rif_rgba))
             return sorted(strani)
 
         def rifai(prompt, w, s, refs, nome_file):
             nonlocal neuroni
-            if rifacimenti["n"] >= MAX_RIFACIMENTI:
+            if rifacimenti["n"] >= (RIFACIMENTI_ALTA if singole else MAX_RIFACIMENTI):
                 return None
             rifacimenti["n"] += 1
             try:
@@ -272,7 +297,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
 
         info_rif, copie = {}, {}
         sbagliati = anomali(frames)
-        if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA:
+        if len(sbagliati) > (len(frames) - 1 if ricavabile else len(frames) / 2) and len(frames) == req.fotogrammi <= FOTO_PER_CHIAMATA and not singole:
             r2 = rifai(prompts_righe[nome], _riga_w(len(frames), anim), seed + 50, refs_riga, f"riga_{nome}_rifatta.jpg")
             if r2 is not None:
                 nuovi = gira(pulisci(separa_fotogrammi(r2, len(frames))[0]))
@@ -292,8 +317,11 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
             nuovo = pulisci([ritaglia(r1)])[0] if r1 is not None else None
             if nuovo is not None:
                 nuovo = gira(frames[:i] + [nuovo] + frames[i + 1:])[i]
-            if nuovo is not None and not altra_persona(nuovo, [frames[k] for k in buoni]) and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
+            alte = [altezza_in_piedi(f, anim, nome, k, len(frames)) for k, f in [(i, nuovo)] + [(k, frames[k]) for k in buoni]] if nuovo is not None and guidata and anim in COMBATTIMENTO else None
+            if nuovo is not None and not altra_persona(nuovo, [frames[k] for k in buoni], alte) and i not in anomali(frames[:i] + [nuovo] + frames[i + 1:]):
                 frames[i] = nuovo; info_rif[str(i)] = "rigenerato"
+                if azione_di_lato:
+                    buoni.append(i)
             elif not buoni:
                 info_rif[str(i)] = "lasciato (nessun fotogramma buono da copiare)"
             else:  # ancora sbagliato: copio la stessa fase del passo con l'altra gamba (a metà ciclo)
@@ -303,6 +331,7 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
                 j = j if j in buoni else buoni[0]
                 frames[i] = frames[j].copy(); copie[i] = j; info_rif[str(i)] = f"copiato dal fotogramma {j}"
         info_dir = {"fotogrammi_corretti": info_rif}
+        da_rivedere[nome] = sorted(int(k) for k, v in info_rif.items() if v.startswith(("copiato", "lasciato"))) if not ricavabile and not ripete(anim) else []
         if ricavabile:
             frames = [ritaglia(f) for f in frames]
             frames, passo = passo_frontale(frames, rif_rgba, anim, nome, set(anomali(frames)) | set(capelli_diversi(frames)))
@@ -360,7 +389,8 @@ def generate_character(req: RichiestaPersonaggio, fornitore=None, cartella: Path
         "riferimento_stile": bool(req.riferimento_stile), "personaggio_gia_pronto": gia_pronto is not None,
         "foglio": {"larghezza": foglio.width, "altezza": foglio.height, "cella": {"w": cella[0], "h": cella[1]}, "colonne": req.fotogrammi, "righe": len(righe),
                    "ancora": info["ancora"], "scala": info["scala"]},
-        "animazione": {"nome": req.animazione, "variante": anim if anim != req.animazione else None, "fotogrammi": req.fotogrammi, "fps": fps, "ciclo": anim in ("fermo", "camminata", "corsa", "esultanza"), "salto": salti(anim, req.fotogrammi), "impatto": impatto(anim, req.fotogrammi)},
+        "animazione": {"nome": req.animazione, "variante": anim if anim != req.animazione else None, "fotogrammi": req.fotogrammi, "fps": fps, "ciclo": anim in ("fermo", "camminata", "corsa", "esultanza"), "salto": salti(anim, req.fotogrammi), "impatto": impatto(anim, req.fotogrammi),
+                       "da_rivedere": {v: l for v, l in da_rivedere.items() if l}},
         "angolazioni": [{"nome": n, "riga": i, "specchiata_da": s} for i, (n, _, s) in enumerate(viste)],
         "fotogrammi": [{"angolazione": ordine[r], "indice": f, "x": f * cella[0], "y": r * cella[1], "w": cella[0], "h": cella[1]} for r in range(len(righe)) for f in range(len(righe[r]))],
         "generazione": {"fornitore": getattr(fornitore, "nome", "?"), "modello": modello_rif or modello_righe, "prompt_riferimento": p_rif, "prompt_righe": prompts_righe,

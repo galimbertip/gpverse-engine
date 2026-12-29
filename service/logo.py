@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 import resvg_py
@@ -363,7 +364,7 @@ def generate_logo(req: RichiestaLogo, fornitore=None, cartella: Path | None = No
         if st["neuroni_rimasti"] < stima:
             raise QuotaEsaurita(f"Questo logo richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f}. "
                                 f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}), oppure dai un simbolo già pronto: non costa nulla.")
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_logo_{_slug(req.nome, 24)}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_logo_{_slug(req.nome, 24)}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job; out.mkdir(parents=True, exist_ok=True)
     neuroni, log, simbolo, p, descr_en, difetti = 0.0, [], None, None, None, []
     if req.immagine_simbolo:

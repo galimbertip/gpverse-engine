@@ -149,3 +149,37 @@ def test_combattimento_intero(tmp_path, monkeypatch, anim, descr, variante):
     assert g["controllo_direzione"]["sinistra"]["fotogrammi_corretti"] == {} and g["neuroni"] <= ch.stima_neuroni(req)
     riga = Image.open(Path(r.json_dati.percorso).parent / "grezzi" / "riga_sinistra_0.jpg")
     assert riga.width == (1024 if anim in ("colpito", "sconfitta") else 1536)
+
+
+class Rigioca:
+    """Ridà i disegni veri della seconda prova, nello stesso ordine in cui il servizio li aveva ricevuti."""
+    nome = "disegni-veri"
+
+    def __init__(self, anim): self.anim, self.chiamate = anim, []
+
+    def testo(self, *a, **k): return "Male medieval soldier, adult, brown beard, open iron helmet, chainmail, red tunic, brown boots, holding a sword in one hand"
+
+    def genera(self, prompt, w, h, seed, riferimenti=None):
+        from service.providers.base import ImmagineGenerata
+        from service.quota import costo_klein4b
+        nome = "riga_sinistra_0" if seed == 1302 else "riga_sinistra_rifatta" if seed == 1352 else f"rifatto_sinistra_{seed - 1402}"
+        self.chiamate.append(nome); im = Image.open(Path(__file__).parent / "dati" / f"vero_{self.anim}_{nome}.jpg").convert("RGB").resize((w, h), Image.LANCZOS)
+        return ImmagineGenerata(im, "vero", seed, prompt, w, h, costo_klein4b(w, h, [(375, 500)] * 2))
+
+
+@pytest.mark.parametrize("anim, rifatti", [("attacco", {"0"}), ("sconfitta", {"2", "3"})])
+def test_i_disegni_buoni_non_si_buttano(tmp_path, monkeypatch, anim, rifatti):
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = Rigioca(anim)
+    req = RichiestaPersonaggio(descrizione="soldato con barba, elmo e spada", animazione=anim, solo_vista="lato", fotogrammi=4, seed=1302, cella=256, personaggio=str(Path(__file__).parent / "dati" / "soldato_riferimento.png"))
+    r = ch.generate_character(req, fornitore=f, cartella=tmp_path)
+    c = json.loads(Path(r.json_dati.percorso).read_text())["generazione"]["controllo_direzione"]["sinistra"]["fotogrammi_corretti"]
+    assert rifatti <= {k for k, v in c.items() if v == "rigenerato"} and not any(v.startswith("copiato") for v in c.values()), (c, f.chiamate)
+    assert r.metadati["animazione"]["da_rivedere"] == {}
+
+
+def test_qualita_alta(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "REGISTRO", Registro(tmp_path / "q.json", tetto=9000)); f = CopiaPose()
+    req = RichiestaPersonaggio(descrizione="cavaliere con la spada", animazione="colpito", solo_vista="lato", fotogrammi=4, seed=3, qualita="alta")
+    a, b = (ch.generate_character(req, fornitore=f, cartella=tmp_path) for _ in range(2))
+    assert len(f.chiamate) == 10 and a.id != b.id and a.metadati["animazione"]["da_rivedere"] == {} and a.metadati["generazione"]["neuroni"] <= ch.stima_neuroni(req)
+    assert ch._pose_singole(RichiestaPersonaggio(descrizione="un uomo", animazione="corsa", qualita="alta")) is False

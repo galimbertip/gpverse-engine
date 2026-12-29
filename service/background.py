@@ -15,6 +15,7 @@ import re
 import time
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 from PIL import Image
 
@@ -99,7 +100,7 @@ def generate_background(req: RichiestaSfondo, fornitore=None, cartella: Path | N
         raise QuotaEsaurita(f"Questo sfondo richiede ~{stima:.0f} neuroni ma oggi ne restano {st['neuroni_rimasti']:.0f}. "
                             f"Riprova dopo l'azzeramento ({st['azzeramento_ora_italiana']}) o chiedi meno livelli.")
 
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_{req.tipo}_{_slug(req.descrizione, 24)}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_{req.tipo}_{_slug(req.descrizione, 24)}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job
     grezzi = out / "grezzi"; grezzi.mkdir(parents=True, exist_ok=True)
     neuroni, log, prompts = 0.0, [], {}

@@ -22,6 +22,7 @@ class RichiestaPersonaggio(BaseModel):
     riferimento_stile: Optional[str] = Field(None, description="Immagine di stile: percorso, URL https o data URL")
     cella: int = Field(128, ge=32, le=512, description="Lato in pixel di ogni cella del foglio sprite")
     personaggio: Optional[str] = Field(None, description="Un personaggio già generato (il suo file `riferimento`), per un'altra animazione della stessa persona: percorso, URL https o data URL. Non si ridisegna, quindi costa meno")
+    qualita: Literal["normale", "alta"] = Field("normale", description="alta: nelle azioni guidate (attacco, magia, colpito, sconfitta, tiro, esultanza) ogni posa si disegna da sola, più grande e precisa; costa circa 110 neuroni a fotogramma")
     solo_vista: Optional[Literal["lato", "fronte"]] = Field(None, description="Solo sinistra e destra (giochi visti di lato) o solo fronte: vale al posto di `angolazioni` e costa meno")
 
     @field_validator("palette")

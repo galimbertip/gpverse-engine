@@ -12,6 +12,7 @@ import time
 from datetime import datetime
 from html import escape
 from pathlib import Path
+from uuid import uuid4
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -270,7 +271,7 @@ def generate_illustration(req: RichiestaIllustrazione, fornitore=None, cartella:
     n_sog = len(refs)
     if req.riferimento_stile and not req.immagine:
         refs.append(_carica_immagine(req.riferimento_stile))
-    job = f"{datetime.now():%Y%m%d-%H%M%S}_illustrazione_{_slug(req.titolo or req.descrizione or 'immagine', 24)}_{seed}"
+    job = f"{datetime.now():%Y%m%d-%H%M%S}-{uuid4().hex[:4]}_illustrazione_{_slug(req.titolo or req.descrizione or 'immagine', 24)}_{seed}"
     out = (cartella or CONFIG.cartella_output) / job; out.mkdir(parents=True, exist_ok=True)
     if not req.immagine:
         if fornitore is None:

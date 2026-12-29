@@ -64,15 +64,18 @@ def generate_character(
     cella: int = 128,
     personaggio: str | None = None,
     solo_vista: str | None = None,
+    qualita: str = "normale",
 ) -> list:
     """descrizione: es. 'calciatore alto e magro, pelle olivastra, capelli ricci neri, barba, maglia a strisce bianconere numero 10'.
     stile: cartoon | semirealistico | pixel | anime | fumetto | dipinto | chibi | testo libero.
     angolazioni: 1, 2, 4 o 8. fotogrammi: 1-8. animazione: fermo | camminata | corsa | salto | attacco | magia | colpito | sconfitta | tiro | esultanza.
     palette: colori #rrggbb. seed: per riprodurre. riferimento_stile: immagine di stile (percorso, URL, data URL). cella: lato in px.
     personaggio: il file `riferimento` di un personaggio già generato, per dargli un'altra animazione restando la stessa persona (costa meno).
-    solo_vista: lato | fronte, al posto di angolazioni, quando serve una sola vista (tiro: lato; esultanza: fronte)."""
+    solo_vista: lato | fronte, al posto di angolazioni, quando serve una sola vista (tiro: lato; esultanza: fronte).
+    qualita: normale | alta. alta disegna una posa per volta nelle azioni guidate (combattimento e tiro di lato): più precisa, circa 110 neuroni a fotogramma.
+    Se `animazione.da_rivedere` non è vuoto, quei fotogrammi sono copie o disegni incerti: conviene rifare con un altro seed."""
     try:
-        req = RichiestaPersonaggio(personaggio=personaggio, solo_vista=solo_vista, descrizione=descrizione, stile=stile, angolazioni=angolazioni, fotogrammi=fotogrammi, animazione=animazione,
+        req = RichiestaPersonaggio(qualita=qualita, personaggio=personaggio, solo_vista=solo_vista, descrizione=descrizione, stile=stile, angolazioni=angolazioni, fotogrammi=fotogrammi, animazione=animazione,
                                    palette=palette, seed=seed, riferimento_stile=riferimento_stile, cella=cella)
         r = generate_character_impl(req)
     except (QuotaEsaurita, PianoNonGratuito) as e:

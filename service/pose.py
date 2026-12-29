@@ -277,14 +277,14 @@ def orienta_sagoma(frames: list[Image.Image], animazione: str, vista: str) -> tu
         altro = f.transpose(Image.FLIP_LEFT_RIGHT)
         guida, dritta, specchio = (list(maschere(x)) for x in (manichino(animazione, vista, i, len(frames), 200), f, altro))
         d = [float((g & s).sum() / max(1, (g | s).sum()) - (g & m).sum() / max(1, (g | m).sum())) for g, m, s in zip(guida, dritta, specchio)]
-        viso = _verso_viso(f, _altezza_testa(f, animazione, vista, i, len(frames))) if vista == "sinistra" else None
+        viso = _verso_viso(f, altezza_in_piedi(f, animazione, vista, i, len(frames))) if vista == "sinistra" else None
         if min(d) > .05 or (max(d) >= -.05 and (viso > .13 if viso is not None else sum(d) / 2 > .05)):          # misure discordi: decide il viso
             f = altro; girati.append(i)
         out.append(f)
     return out, girati
 
 
-def _altezza_testa(f: Image.Image, animazione: str, vista: str, i: int, n: int) -> float:
+def altezza_in_piedi(f: Image.Image, animazione: str, vista: str, i: int, n: int) -> float:
     """Altezza che la figura avrebbe in piedi: in ginocchio la testa occupa una parte più grande del disegno."""
     return f.height * manichino("camminata", vista, 1, 4, 240).height / manichino(animazione, vista, i, n, 240).height
 
@@ -301,8 +301,22 @@ def _verso_viso(f: Image.Image, h: float) -> float | None:
 
 def viso_al_contrario(frames: list[Image.Image], animazione: str, vista: str) -> list[int]:
     """Di profilo verso sinistra la pelle del viso sta a sinistra nella testa: qui sta chiaramente a destra."""
-    v = [_verso_viso(f, _altezza_testa(f, animazione, vista, i, len(frames))) for i, f in enumerate(frames)]
+    v = [_verso_viso(f, altezza_in_piedi(f, animazione, vista, i, len(frames))) for i, f in enumerate(frames)]
     return [i for i, x in enumerate(v) if x is not None and x > .13]
+
+
+def posa_sbagliata(frames: list[Image.Image], animazione: str, vista: str, minimo: float = .45) -> list[int]:
+    """Fotogrammi che non seguono la loro sagoma (il personaggio è rimasto fermo). Sui disegni veri: giusti da 0,55 in su, sbagliati sotto 0,42."""
+    def m(f, h=160):                 # allineati sul busto
+        a = np.asarray(f.getchannel("A").resize((max(1, round(f.width * h / f.height)), h))) > 100; xs = np.nonzero(a[int(h * .02):int(h * .45)])[1]
+        q = np.zeros((h, 2000), bool); c = 1000 - (int(np.median(xs)) if len(xs) else a.shape[1] // 2); q[:, c:c + a.shape[1]] = a[:, :900]
+        return q
+    out = []
+    for i, f in enumerate(frames):
+        a, b = m(f), m(manichino(animazione, vista, i, len(frames), 200))
+        if (a & b).sum() / max(1, (a | b).sum()) < minimo:
+            out.append(i)
+    return out
 
 
 def testa_diversa(frames: list[Image.Image], rif: Image.Image, animazione: str, vista: str, soglia: float = 75) -> list[int]:
@@ -312,7 +326,7 @@ def testa_diversa(frames: list[Image.Image], rif: Image.Image, animazione: str, 
         return np.median(t[m][:, :3], 0) if m.sum() >= 8 else None
     base = cima(rif, rif.height); out = []
     for i, f in enumerate(frames):
-        c = cima(f, _altezza_testa(f, animazione, vista, i, len(frames)))
+        c = cima(f, altezza_in_piedi(f, animazione, vista, i, len(frames)))
         if base is not None and c is not None and float(np.linalg.norm(c - base)) > soglia:
             out.append(i)
     return out
